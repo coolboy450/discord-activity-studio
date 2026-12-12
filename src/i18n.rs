@@ -104,6 +104,33 @@ strings! {
     target_hint => "มีผลตอนกด Apply ครั้งถัดไป ใช้เมื่อเปิด Discord หลายตัว (Stable / PTB / Canary หรือหลายหน้าต่างโปรแกรม)", "Takes effect on the next Apply. For several Discord clients (Stable / PTB / Canary or extra instances).";
     language => "ภาษา", "Language";
     accent => "สีธีม", "Accent colour";
+    accounts_title => "บัญชี Discord ที่เจอ", "Discord accounts found";
+    accounts_hint => "เปิด Discord หลายบัญชีพร้อมกัน แล้วกด Connect เพื่อให้แอปเห็นแต่ละบัญชี จากนั้นเลือกได้ว่าบัญชีไหนโชว์โปรไฟล์ไหน", "Run several Discord accounts, press Connect so the app can see each one, then choose what each shows.";
+    accounts_empty => "ยังไม่เจอบัญชี: เปิด Discord แล้วกด Connect", "No accounts yet: start Discord and press Connect.";
+    account_follow => "ตามโปรไฟล์ที่ Apply", "Follow applied profile";
+    account_off => "ไม่แสดงอะไร", "Show nothing";
+    account_pin_prefix => "ตายตัว: ", "Always: ";
+    account_online => "ออนไลน์", "online";
+    account_offline => "ไม่ได้เชื่อมต่อ", "not connected";
+    account_forget => "ลืมบัญชีนี้", "Forget this account";
+
+    auto_button => "⚡ อัตโนมัติ", "⚡ Auto";
+    auto_title => "สลับโปรไฟล์อัตโนมัติตามแอปที่เปิด", "Auto-switch profile by running app";
+    auto_enable => "เปิดการสลับอัตโนมัติ", "Enable auto-switch";
+    auto_privacy => "อ่านเฉพาะชื่อโปรเซสในเครื่อง ไม่บันทึก ไม่ส่งออก และปิดไว้เป็นค่าเริ่มต้น", "Reads only process names, locally. Nothing is stored or sent. Off by default.";
+    auto_hint => "กฎบนสุดที่ตรงชนะ · ปิดแอปแล้วกลับไปโปรไฟล์ที่ Apply เอง (หรือ Clear) · คั่นหลายชื่อด้วย | · ใช้ * ได้", "First match wins · closing the app restores your manual profile (or clears) · separate names with | · * is a wildcard";
+    auto_no_rules => "ยังไม่มีกฎ กด “+ เพิ่มกฎ” หรือ “เพิ่มชุดโปรไฟล์ dev”", "No rules yet. Press “+ Add rule” or “Add dev pack”.";
+    auto_add_rule => "+ เพิ่มกฎ", "+ Add rule";
+    auto_add_pack => "เพิ่มชุดโปรไฟล์ dev", "Add dev pack";
+    auto_pack_added => "เพิ่มโปรไฟล์ใหม่ {n} รายการ", "{n} new profiles added";
+    auto_pack_none => "มีชุด dev ครบแล้ว", "Dev pack is already complete";
+    auto_pattern_hint => "ชื่อโปรเซส เช่น Code.exe", "Process name, e.g. Code.exe";
+    auto_pick => "จากแอปที่เปิดอยู่", "From running apps";
+    auto_pick_empty => "ยังไม่มีรายการ (เปิดการสลับอัตโนมัติก่อน)", "Nothing yet (enable auto-switch first)";
+    auto_running_now => "ตรงอยู่ตอนนี้", "Matching now";
+    auto_rule_enabled => "เปิดใช้กฎนี้", "Rule enabled";
+    auto_on_tag => "AUTO", "AUTO";
+
     config_file => "ไฟล์ตั้งค่า", "Config file";
     open_folder => "เปิดโฟลเดอร์", "Open folder";
     close => "ปิด", "Close";

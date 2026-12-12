@@ -14,18 +14,10 @@ fn config_with(names: &[&str]) -> Config {
 fn starter_presets_exist_and_are_editable_profiles() {
     let c = Config::with_presets();
     let names: Vec<&str> = c.profiles.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "นอน",
-            "ทำงาน",
-            "เล่นเกม",
-            "เขียนโค้ด",
-            "Claude กำลังวางแผน",
-            "Codex กำลังลงมือทำ"
-        ]
-    );
-    assert_eq!(names, presets::preset_names());
+    let mut expected = presets::preset_names();
+    expected.extend(discord_activity_studio::autorules::dev_pack_names());
+    assert_eq!(names, expected);
+    assert_eq!(&names[..6], &presets::preset_names()[..]);
     assert_eq!(
         c.selected_profile_id.as_deref(),
         Some(c.profiles[0].id.as_str())
@@ -33,7 +25,7 @@ fn starter_presets_exist_and_are_editable_profiles() {
     // Unique ids, all enabled, all valid.
     let mut ids: Vec<_> = c.profiles.iter().map(|p| &p.id).collect();
     ids.dedup();
-    assert_eq!(ids.len(), 6);
+    assert_eq!(ids.len(), c.profiles.len());
     for p in &c.profiles {
         assert!(p.enabled);
         assert!(

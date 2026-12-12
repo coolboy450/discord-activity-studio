@@ -25,6 +25,11 @@ The exact path is shown in **Settings → Config file** with an **Open folder** 
     "start_with_last_profile": false,
     "minimize_to_tray_on_close": true,
     "discord_target": "all",
+    "auto_switch": false,
+    "accounts": [
+      { "account_id": "123456789012345678", "name": "alice", "mode": "follow" },
+      { "account_id": "234567890123456789", "name": "bob", "mode": "profile", "profile_id": "0f0c3b0e-…" }
+    ],
     "language": "thai",
     "accent_color": "#2DD4BF"
   },
@@ -45,7 +50,10 @@ The exact path is shown in **Settings → Config file** with an **Open folder** 
       "buttons": [ { "label": "GitHub", "url": "https://github.com" } ]
     }
   ],
-  "selected_profile_id": "0f0c3b0e-…"
+  "selected_profile_id": "0f0c3b0e-…",
+  "auto_rules": [
+    { "id": "…", "pattern": "Code.exe|Code - Insiders.exe", "profile_id": "0f0c3b0e-…", "enabled": true }
+  ]
 }
 ```
 
@@ -53,6 +61,9 @@ The exact path is shown in **Settings → Config file** with an **Open folder** 
 |---|---|
 | `application_id` | 17–20 digits (Discord snowflake). Public, not a secret. Empty until set. |
 | `discord_target` | `all` (default): send to every running Discord client; `first`: only the first one found |
+| `auto_switch` | `false` (default). When `true`, a background thread lists running process *names* every ~3 s and applies the first matching `auto_rules` entry |
+| `accounts[]` | One entry per Discord account seen over IPC (`account_id` = Discord user id, or `pipe-N` when unknown). `mode`: `follow` (default, shows the applied profile), `profile` (always shows `profile_id`), `off` (shows nothing) |
+| `auto_rules[]` | In priority order (first match wins). `pattern`: process names separated by `\|` or `,`, case-insensitive, `*` wildcard, `.exe` optional. Rules whose profile is deleted are removed |
 | `language` | `thai`, `english` |
 | `accent_color` | `#RRGGBB` |
 | `activity_type` | `playing`, `listening`, `watching`, `competing` |
@@ -60,6 +71,10 @@ The exact path is shown in **Settings → Config file** with an **Open folder** 
 | `*_image_key` | empty, an asset name (≤ 256, no spaces), or an `https://` URL |
 | `show_elapsed` | `true` sends `timestamps.start` = time of Apply (re-applying the live profile keeps the timer) |
 | `buttons` | at most 2; label 1–32 characters; URL `https://` only, ≤ 512, no embedded credentials |
+
+Auto-switch is edge-triggered: a profile is applied only when the winning rule *changes*, so a manual Apply is
+never fought. When no rule matches any more the app returns to the profile applied by hand, or clears the activity.
+Process names are compared in memory only; they are never written to disk, logged or sent anywhere.
 
 There is no token field and the app never reads one.
 

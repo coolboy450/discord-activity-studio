@@ -5,7 +5,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::SystemTime;
 
-use super::ipc::{IpcError, PresenceClient};
+use super::ipc::{AccountOverride, ClientInfo, IpcError, PresenceClient};
 use super::payload::Activity;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -15,6 +15,8 @@ pub enum IpcCommand {
         application_id: String,
         profile_id: String,
         activity: Box<Activity>,
+        /// Different activities for particular Discord accounts.
+        overrides: Vec<AccountOverride>,
     },
     /// Remove the activity. A no-op when not connected (Discord already shows nothing).
     Clear,
@@ -48,6 +50,8 @@ pub struct IpcEvent {
     pub kind: IpcEventKind,
     /// Connection state after this event.
     pub connected: bool,
+    /// Discord clients connected after this event.
+    pub clients: Vec<ClientInfo>,
     pub at: SystemTime,
 }
 
@@ -113,6 +117,7 @@ fn run<P: PresenceClient>(
         let _ = events.send(IpcEvent {
             kind,
             connected: client.is_connected(),
+            clients: client.clients(),
             at: SystemTime::now(),
         });
         notify();
@@ -124,7 +129,8 @@ fn run<P: PresenceClient>(
                 application_id,
                 profile_id,
                 activity,
-            } => match apply(&mut client, &application_id, &activity) {
+                overrides,
+            } => match apply(&mut client, &application_id, &activity, overrides) {
                 Ok(()) => emit(&client, IpcEventKind::Applied { profile_id }),
                 Err(error) => emit(
                     &client,
@@ -184,7 +190,9 @@ fn apply<P: PresenceClient>(
     client: &mut P,
     application_id: &str,
     activity: &Activity,
+    overrides: Vec<AccountOverride>,
 ) -> Result<(), IpcError> {
+    client.set_overrides(overrides);
     let reuse = client.is_connected() && client.connected_application_id() == Some(application_id);
     if !reuse {
         client.connect(application_id)?;

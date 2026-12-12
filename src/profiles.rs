@@ -56,6 +56,13 @@ impl Config {
             return false;
         };
         self.profiles.remove(index);
+        self.auto_rules.retain(|r| r.profile_id != id);
+        for a in &mut self.settings.accounts {
+            if a.profile_id.as_deref() == Some(id) {
+                a.profile_id = None;
+                a.mode = crate::model::AccountMode::Follow;
+            }
+        }
         if self.selected_profile_id.as_deref() == Some(id) {
             self.selected_profile_id = self
                 .profiles

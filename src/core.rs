@@ -3,11 +3,13 @@
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::autorules::{AutoAction, AutoState};
 use crate::config_store::{ConfigStore, LoadNotice};
 use crate::discord::{
-    IpcCommand, IpcError, IpcEvent, IpcEventKind, IpcOp, PresenceSink, build_activity,
+    AccountOverride, ClientInfo, IpcCommand, IpcError, IpcEvent, IpcEventKind, IpcOp, PresenceSink,
+    build_activity,
 };
-use crate::model::{Config, Profile};
+use crate::model::{AccountMode, AccountRule, Config, Profile};
 use crate::validation::{self, FieldIssue, Issue};
 
 /// Changes are written this long after the last edit.
@@ -74,6 +76,14 @@ pub struct AppCore {
     pub last_error: Option<AppError>,
     pub last_update: Option<SystemTime>,
     pub load_notices: Vec<LoadNotice>,
+    /// Auto-switch bookkeeping (see [`crate::autorules`]).
+    pub auto: AutoState,
+    /// Profile the user applied by hand; restored when no auto rule matches.
+    pub manual_profile: Option<String>,
+    /// Process names from the latest scan. Kept in memory only.
+    pub running: Vec<String>,
+    /// Discord clients currently connected (from the latest IPC event).
+    pub clients: Vec<ClientInfo>,
 }
 
 pub fn unix_ms(t: SystemTime) -> i64 {
@@ -112,6 +122,10 @@ impl AppCore {
             last_error: None,
             last_update: None,
             load_notices: Vec::new(),
+            auto: AutoState::default(),
+            manual_profile: None,
+            running: Vec::new(),
+            clients: Vec::new(),
         }
     }
 
@@ -190,12 +204,21 @@ impl AppCore {
         self.apply_profile(&id)
     }
 
-    /// Select a profile and send it to Discord.
+    /// Select a profile and send it to Discord (a manual action).
     pub fn apply_profile(&mut self, id: &str) -> Result<(), ApplyBlocked> {
         if !self.config.select_profile(id) {
             return Err(self.block(ApplyBlocked::NoProfileSelected));
         }
-        let profile = self.config.profile(id).expect("selected").clone();
+        self.send_apply(id)?;
+        self.manual_profile = Some(id.to_string());
+        Ok(())
+    }
+
+    /// Send a profile without changing the selection.
+    fn send_apply(&mut self, id: &str) -> Result<(), ApplyBlocked> {
+        let Some(profile) = self.config.profile(id).cloned() else {
+            return Err(self.block(ApplyBlocked::NoProfileSelected));
+        };
         if let Some(b) = Self::blocker_for(&self.config, &profile) {
             return Err(self.block(b));
         }
@@ -215,8 +238,104 @@ impl AppCore {
             application_id: self.config.settings.application_id.clone(),
             profile_id: id.to_string(),
             activity: Box::new(activity),
+            overrides: self.account_overrides(started_at_ms),
         });
         Ok(())
+    }
+
+    /// Accounts that should show something other than the applied profile.
+    fn account_overrides(&self, started_at_ms: i64) -> Vec<AccountOverride> {
+        self.config
+            .settings
+            .accounts
+            .iter()
+            .filter_map(|rule| match rule.mode {
+                AccountMode::Follow => None,
+                AccountMode::Off => Some(AccountOverride {
+                    account_key: rule.account_id.clone(),
+                    activity: None,
+                }),
+                AccountMode::Profile => {
+                    let profile = rule
+                        .profile_id
+                        .as_deref()
+                        .and_then(|id| self.config.profile(id))?;
+                    // An unusable pinned profile falls back to following the applied one.
+                    Self::blocker_for(&self.config, profile)
+                        .is_none()
+                        .then(|| AccountOverride {
+                            account_key: rule.account_id.clone(),
+                            activity: Some(Box::new(build_activity(profile, started_at_ms))),
+                        })
+                }
+            })
+            .collect()
+    }
+
+    /// Remember newly seen accounts (default: follow the applied profile) and keep names fresh.
+    fn remember_accounts(&mut self, clients: &[ClientInfo]) {
+        let mut changed = false;
+        for c in clients {
+            let key = c.account_key();
+            let label = c.label();
+            match self
+                .config
+                .settings
+                .accounts
+                .iter_mut()
+                .find(|r| r.account_id == key)
+            {
+                Some(rule) if rule.name != label => {
+                    rule.name = label;
+                    changed = true;
+                }
+                Some(_) => {}
+                None => {
+                    self.config.settings.accounts.push(AccountRule {
+                        account_id: key,
+                        name: label,
+                        ..AccountRule::default()
+                    });
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.mark_changed();
+        }
+    }
+
+    /// Feed a fresh list of running process names. When auto-switch is on and
+    /// the winning rule changed, show its profile (or go back to what the
+    /// user applied by hand). Returns the action taken.
+    pub fn handle_scan(&mut self, running: Vec<String>) -> AutoAction {
+        self.running = running;
+        if !self.config.settings.auto_switch {
+            self.auto.reset();
+            return AutoAction::Nothing;
+        }
+        let action = self.auto.evaluate(&self.config, &self.running);
+        match &action {
+            AutoAction::Nothing => {}
+            AutoAction::Apply { profile_id, .. } => {
+                log::info!("auto-switch: applying a profile for a matching app");
+                if let Err(b) = self.send_apply(&profile_id.clone()) {
+                    log::warn!("auto-switch blocked: {b:?}");
+                }
+            }
+            AutoAction::Restore => match self.manual_profile.clone() {
+                Some(id) if self.config.profile(&id).is_some() => {
+                    let _ = self.send_apply(&id);
+                }
+                _ => self.send_clear(),
+            },
+        }
+        action
+    }
+
+    /// Does this rule match a running process right now?
+    pub fn rule_is_active(&self, rule: &crate::model::AutoRule) -> bool {
+        self.config.settings.auto_switch && crate::autorules::rule_matches(rule, &self.running)
     }
 
     fn block(&mut self, b: ApplyBlocked) -> ApplyBlocked {
@@ -224,7 +343,13 @@ impl AppCore {
         b
     }
 
+    /// Clear the activity (a manual action).
     pub fn clear(&mut self) {
+        self.manual_profile = None;
+        self.send_clear();
+    }
+
+    fn send_clear(&mut self) {
         self.pending = Some(Pending::Clear);
         self.connection = Connection::Busy(IpcOp::Clear);
         self.sink.send(IpcCommand::Clear);
@@ -266,6 +391,10 @@ impl AppCore {
 
     pub fn handle_event(&mut self, ev: IpcEvent) {
         self.last_update = Some(ev.at);
+        if ev.connected {
+            self.remember_accounts(&ev.clients);
+        }
+        self.clients = ev.clients.clone();
         match ev.kind {
             IpcEventKind::Connected => {
                 self.pending = None;

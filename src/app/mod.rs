@@ -1,5 +1,6 @@
 //! egui/eframe application shell.
 
+mod auto_view;
 mod fonts;
 pub mod theme;
 pub mod tray;
@@ -18,6 +19,7 @@ use crate::core::{AppCore, AppError};
 use crate::discord::{IpcEvent, IpcEventKind, IpcWorker, MultiClient};
 use crate::i18n::{self, Strings};
 use crate::model::{DEFAULT_ACCENT, DiscordTarget, parse_hex_color};
+use crate::scanner;
 use crate::validation::Issue;
 use tray::{Tray, TrayAction, TrayModel};
 
@@ -40,6 +42,10 @@ pub struct StudioApp {
     quitting: bool,
     exit_cleanup_done: bool,
     show_settings: bool,
+    show_auto: bool,
+    auto_status: Option<String>,
+    scan_enabled: Arc<AtomicBool>,
+    scan_events: Receiver<Vec<String>>,
     confirm_delete: Option<String>,
     /// Rename buffer: (profile id, text being edited, last validation issue).
     name_edit: Option<(String, String, Option<Issue>)>,
@@ -60,6 +66,12 @@ impl StudioApp {
         let (worker, ipc_events) = IpcWorker::spawn(
             MultiClient::system(send_to_all.clone()),
             Box::new(move || repaint_ctx.request_repaint()),
+        );
+        let scan_enabled = Arc::new(AtomicBool::new(false));
+        let scan_ctx = ctx.clone();
+        let scan_events = scanner::spawn(
+            scan_enabled.clone(),
+            Box::new(move || scan_ctx.request_repaint()),
         );
         let mut core = AppCore::load(store, Box::new(worker));
         send_to_all.store(
@@ -120,6 +132,10 @@ impl StudioApp {
             quitting: false,
             exit_cleanup_done: false,
             show_settings: false,
+            show_auto: false,
+            auto_status: None,
+            scan_enabled,
+            scan_events,
             confirm_delete: None,
             name_edit: None,
             applied_accent: None,
@@ -244,6 +260,15 @@ impl eframe::App for StudioApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(ev) = self.ipc_events.try_recv() {
             self.core.handle_event(ev);
+        }
+        self.scan_enabled
+            .store(self.core.config.settings.auto_switch, Ordering::Relaxed);
+        let mut latest_scan = None;
+        while let Ok(names) = self.scan_events.try_recv() {
+            latest_scan = Some(names);
+        }
+        if let Some(names) = latest_scan {
+            self.core.handle_scan(names);
         }
         self.handle_tray(ctx);
 

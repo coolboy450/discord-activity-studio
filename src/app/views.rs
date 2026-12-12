@@ -134,6 +134,7 @@ impl StudioApp {
             .show(ui, |ui| self.editor(ui));
 
         self.settings_window(&ctx);
+        self.auto_window(&ctx);
         self.delete_modal(&ctx);
 
         if self
@@ -230,6 +231,14 @@ impl StudioApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button(format!("⚙ {}", s.settings)).clicked() {
                     self.show_settings = !self.show_settings;
+                }
+                let auto_label = if self.core.config.settings.auto_switch {
+                    RichText::new(s.auto_button).color(OK)
+                } else {
+                    RichText::new(s.auto_button)
+                };
+                if ui.button(auto_label).clicked() {
+                    self.show_auto = !self.show_auto;
                 }
                 let busy = self.core.is_busy();
                 if ui
@@ -757,6 +766,15 @@ impl StudioApp {
         let mut open = true;
         let mut changed = false;
         let mut autostart_request = None;
+        let account_profiles: Vec<(String, String)> = self
+            .core
+            .config
+            .profiles
+            .iter()
+            .map(|p| (p.id.clone(), p.name.clone()))
+            .collect();
+        let online_accounts: Vec<String> =
+            self.core.clients.iter().map(|c| c.account_key()).collect();
         egui::Window::new(s.settings_title)
             .open(&mut open)
             .collapsible(false)
@@ -840,6 +858,14 @@ impl StudioApp {
                         .changed();
                 });
                 ui.label(RichText::new(s.target_hint).size(11.0).color(TEXT_WEAK));
+                ui.separator();
+                changed |= super::auto_view::accounts_section(
+                    ui,
+                    s,
+                    &mut settings.accounts,
+                    &account_profiles,
+                    &online_accounts,
+                );
                 ui.separator();
 
                 ui.horizontal(|ui| {

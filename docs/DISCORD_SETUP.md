@@ -37,6 +37,20 @@ By default the app sends to **every** Discord it finds, and picks up one started
 **Settings → ส่งสถานะไปที่ / Send activity to** can limit it to the first client found.
 Other people see one activity per account either way.
 
+## Different activity per Discord account
+
+When several Discord accounts run at once (for example Stable and PTB, or a second instance), press **Connect**:
+Discord reports which account each client belongs to, and **Settings → บัญชี Discord ที่เจอ** lists them. Choose
+for each account: follow the applied profile (default), always show one profile, or show nothing. This uses only the
+account id and name that the local IPC handshake returns; no token is involved. If Discord does not report the
+account, the client is listed as `Discord #N` (stable only while the same client order is used).
+
+## Dev pack images
+
+The dev-pack profiles use these image keys for *Large image key*; upload matching art assets named exactly:
+`vscode`, `jetbrains`, `visualstudio`, `terminal`, `git`, `docker`, `database`, `api`, `gamedev`, `docs`, `ai`.
+Without an asset of that name Discord shows no image (the text still works).
+
 ## Troubleshooting
 
 | Message | Cause / fix |

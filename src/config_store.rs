@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::model::{
-    CURRENT_SCHEMA_VERSION, Config, DEFAULT_ACCENT, MAX_BUTTONS, Profile, Settings, new_profile_id,
-    parse_hex_color,
+    AutoRule, CURRENT_SCHEMA_VERSION, Config, DEFAULT_ACCENT, MAX_BUTTONS, Profile, Settings,
+    new_profile_id, parse_hex_color,
 };
 
 pub const CONFIG_FILE_NAME: &str = "config.json";
@@ -326,6 +326,19 @@ fn lenient_config(value: Value, repairs: &mut Vec<String>) -> Config {
     if let Some(v) = obj.remove("selected_profile_id") {
         config.selected_profile_id = v.as_str().map(str::to_string);
     }
+    if let Some(v) = obj.remove("auto_rules") {
+        match v {
+            Value::Array(items) => {
+                for (i, item) in items.into_iter().enumerate() {
+                    match serde_json::from_value::<AutoRule>(item) {
+                        Ok(r) => config.auto_rules.push(r),
+                        Err(e) => repairs.push(format!("auto rule #{} skipped ({e})", i + 1)),
+                    }
+                }
+            }
+            _ => repairs.push("auto_rules was not a list; ignored".into()),
+        }
+    }
     config.extra = obj;
     config
 }
@@ -350,6 +363,14 @@ pub fn normalize(config: &mut Config, repairs: &mut Vec<String>) {
                 p.buttons.len()
             ));
             p.buttons.truncate(MAX_BUTTONS);
+        }
+    }
+
+    let mut rule_ids = std::collections::HashSet::new();
+    for r in &mut config.auto_rules {
+        if r.id.trim().is_empty() || !rule_ids.insert(r.id.clone()) {
+            r.id = new_profile_id();
+            rule_ids.insert(r.id.clone());
         }
     }
 

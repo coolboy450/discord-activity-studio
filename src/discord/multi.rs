@@ -8,7 +8,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::ipc::{Connector, IpcClient, IpcError, MAX_PIPES, PipeConnector, PresenceClient};
+use super::ipc::{
+    AccountOverride, ClientInfo, Connector, IpcClient, IpcError, MAX_PIPES, PipeConnector,
+    PresenceClient,
+};
 use super::payload::Activity;
 
 /// Creates a connector for `discord-ipc-{index}`. Replaced by fakes in tests.
@@ -20,6 +23,7 @@ pub struct MultiClient {
     send_to_all: Arc<AtomicBool>,
     clients: Vec<(usize, IpcClient<Box<dyn Connector>>)>,
     application_id: Option<String>,
+    overrides: Vec<AccountOverride>,
 }
 
 impl MultiClient {
@@ -29,6 +33,7 @@ impl MultiClient {
             send_to_all,
             clients: Vec::new(),
             application_id: None,
+            overrides: Vec::new(),
         }
     }
 
@@ -79,6 +84,20 @@ impl MultiClient {
 }
 
 impl PresenceClient for MultiClient {
+    fn clients(&self) -> Vec<ClientInfo> {
+        self.clients
+            .iter()
+            .map(|(pipe, c)| ClientInfo {
+                pipe: *pipe,
+                account: c.clients().into_iter().next().and_then(|i| i.account),
+            })
+            .collect()
+    }
+
+    fn set_overrides(&mut self, overrides: Vec<AccountOverride>) {
+        self.overrides = overrides;
+    }
+
     fn connect(&mut self, application_id: &str) -> Result<(), IpcError> {
         self.disconnect();
         self.application_id = Some(application_id.to_string());
@@ -109,8 +128,24 @@ impl PresenceClient for MultiClient {
         let mut rejected = None;
         let mut last_error = None;
         let mut dead = Vec::new();
+        let overrides = &self.overrides;
         for (index, client) in &mut self.clients {
-            match client.set_activity(activity) {
+            // Clearing always clears everything; otherwise a per-account override wins.
+            let target: Option<&Activity> = match activity {
+                None => None,
+                Some(default) => {
+                    let key = ClientInfo {
+                        pipe: *index,
+                        account: client.clients().into_iter().next().and_then(|i| i.account),
+                    }
+                    .account_key();
+                    match overrides.iter().find(|o| o.account_key == key) {
+                        Some(o) => o.activity.as_deref(),
+                        None => Some(default),
+                    }
+                }
+            };
+            match client.set_activity(target) {
                 Ok(()) => succeeded += 1,
                 Err(e @ IpcError::Rejected { .. }) => rejected = Some(e),
                 Err(e) => {

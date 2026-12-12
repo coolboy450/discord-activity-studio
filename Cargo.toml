@@ -32,6 +32,7 @@ eframe = { version = "0.38.0", default-features = false, features = [
 log = "0.4.35"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 

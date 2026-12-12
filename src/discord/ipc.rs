@@ -79,8 +79,83 @@ pub trait Connector: Send {
     fn connect(&mut self) -> Result<Box<dyn IpcStream>, IpcError>;
 }
 
+/// The Discord account behind one running Discord client, as reported in the
+/// `READY` dispatch. Only used locally to let the user choose per-account activities.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountInfo {
+    pub id: String,
+    pub username: String,
+    pub global_name: Option<String>,
+}
+
+impl AccountInfo {
+    /// Name to show in the UI.
+    pub fn display_name(&self) -> &str {
+        match self.global_name.as_deref() {
+            Some(n) if !n.trim().is_empty() => n,
+            _ => &self.username,
+        }
+    }
+
+    fn from_ready(ready: &Value) -> Option<Self> {
+        let user = ready.pointer("/data/user")?;
+        let id = user.get("id").and_then(Value::as_str)?.to_string();
+        Some(Self {
+            id,
+            username: user
+                .get("username")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            global_name: user
+                .get("global_name")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+        })
+    }
+}
+
+/// One connected Discord client.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientInfo {
+    /// Endpoint number (`discord-ipc-N`).
+    pub pipe: usize,
+    pub account: Option<AccountInfo>,
+}
+
+impl ClientInfo {
+    /// Stable key for per-account settings: Discord's user id, or `pipe-N` when unknown.
+    pub fn account_key(&self) -> String {
+        match &self.account {
+            Some(a) => a.id.clone(),
+            None => format!("pipe-{}", self.pipe),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match &self.account {
+            Some(a) => a.display_name().to_string(),
+            None => format!("Discord #{}", self.pipe),
+        }
+    }
+}
+
+/// Activity override for one account: `Some` = show this instead of the default,
+/// `None` = show nothing on that account.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AccountOverride {
+    pub account_key: String,
+    pub activity: Option<Box<Activity>>,
+}
+
 /// Typed interface the rest of the app uses to talk to Discord.
 pub trait PresenceClient: Send {
+    /// Connected Discord clients (empty for single-client implementations that don't know).
+    fn clients(&self) -> Vec<ClientInfo> {
+        Vec::new()
+    }
+    /// Per-account overrides used by later [`set_activity`](Self::set_activity) calls.
+    fn set_overrides(&mut self, _overrides: Vec<AccountOverride>) {}
     fn connect(&mut self, application_id: &str) -> Result<(), IpcError>;
     fn set_activity(&mut self, activity: Option<&Activity>) -> Result<(), IpcError>;
     fn disconnect(&mut self);
@@ -132,6 +207,7 @@ pub struct IpcClient<C: Connector> {
     application_id: Option<String>,
     nonce: u64,
     pid: u32,
+    account: Option<AccountInfo>,
 }
 
 impl<C: Connector> IpcClient<C> {
@@ -142,6 +218,7 @@ impl<C: Connector> IpcClient<C> {
             application_id: None,
             nonce: 0,
             pid: std::process::id(),
+            account: None,
         }
     }
 
@@ -189,8 +266,12 @@ impl<C: Connector> PresenceClient for IpcClient<C> {
         stream.flush()?;
         self.stream = Some(stream);
 
+        let mut account = None;
         let ready = self.read_until(|v| match v.get("evt").and_then(Value::as_str) {
-            Some("READY") => Some(Ok(())),
+            Some("READY") => {
+                account = AccountInfo::from_ready(v);
+                Some(Ok(()))
+            }
             Some("ERROR") => Some(Err(IpcError::Rejected {
                 code: v.pointer("/data/code").and_then(Value::as_i64).unwrap_or(0),
                 message: v
@@ -204,6 +285,7 @@ impl<C: Connector> PresenceClient for IpcClient<C> {
         match ready {
             Ok(()) => {
                 self.application_id = Some(application_id.to_string());
+                self.account = account;
                 Ok(())
             }
             Err(e) => self.fail(e),
@@ -263,10 +345,22 @@ impl<C: Connector> PresenceClient for IpcClient<C> {
             let _ = s.flush();
         }
         self.application_id = None;
+        self.account = None;
     }
 
     fn is_connected(&self) -> bool {
         self.stream.is_some()
+    }
+
+    fn clients(&self) -> Vec<ClientInfo> {
+        if self.stream.is_some() {
+            vec![ClientInfo {
+                pipe: 0,
+                account: self.account.clone(),
+            }]
+        } else {
+            Vec::new()
+        }
     }
 
     fn connected_application_id(&self) -> Option<&str> {

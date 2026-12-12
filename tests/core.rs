@@ -42,6 +42,7 @@ fn event(kind: IpcEventKind, connected: bool) -> IpcEvent {
     IpcEvent {
         kind,
         connected,
+        clients: vec![],
         at: SystemTime::now(),
     }
 }
@@ -58,6 +59,7 @@ fn apply_sends_selected_profile() {
             application_id,
             profile_id,
             activity,
+            ..
         } => {
             assert_eq!(application_id, APP_ID);
             assert_eq!(profile_id, &id);
@@ -214,7 +216,7 @@ fn load_saves_first_run_config_immediately() {
         ConfigStore::in_dir(dir.path()),
         Box::new(FakeSink::default()),
     );
-    assert_eq!(core.config.profiles.len(), 6);
+    assert_eq!(core.config.profiles.len(), 17);
     assert!(dir.path().join("config.json").exists());
 }
 
@@ -282,6 +284,7 @@ fn apply_cmd() -> IpcCommand {
         application_id: APP_ID.into(),
         profile_id: p.id.clone(),
         activity: Box::new(discord_activity_studio::discord::build_activity(&p, 0)),
+        overrides: vec![],
     }
 }
 

@@ -82,6 +82,70 @@ impl ActivityButton {
     }
 }
 
+/// How one Discord account (one running Discord client) gets its activity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountMode {
+    /// Show whatever profile is being applied (the default).
+    #[default]
+    Follow,
+    /// Always show one fixed profile on this account.
+    Profile,
+    /// Never show anything on this account.
+    Off,
+}
+
+/// Per-account choice. `account_id` is Discord's user id (or `pipe-N` when unknown).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountRule {
+    pub account_id: String,
+    /// Last seen display name, for the list in Settings.
+    pub name: String,
+    pub mode: AccountMode,
+    /// Used when `mode` is `profile`.
+    pub profile_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// "When this app is running, show that profile."
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoRule {
+    pub id: String,
+    /// Process names separated by `|` or `,`, case-insensitive, `*` allowed
+    /// (e.g. `Code.exe|Code - Insiders.exe`). `.exe` may be left out.
+    pub pattern: String,
+    pub profile_id: String,
+    pub enabled: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for AutoRule {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            pattern: String::new(),
+            profile_id: String::new(),
+            enabled: true,
+            extra: Map::new(),
+        }
+    }
+}
+
+impl AutoRule {
+    pub fn new(pattern: impl Into<String>, profile_id: impl Into<String>) -> Self {
+        Self {
+            id: new_profile_id(),
+            pattern: pattern.into(),
+            profile_id: profile_id.into(),
+            ..Self::default()
+        }
+    }
+}
+
 /// One saved activity profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -165,6 +229,9 @@ pub struct Settings {
     pub start_with_last_profile: bool,
     pub minimize_to_tray_on_close: bool,
     pub discord_target: DiscordTarget,
+    /// Switch profiles automatically when a matching app starts or stops.
+    pub auto_switch: bool,
+    pub accounts: Vec<AccountRule>,
     pub language: Language,
     /// Accent colour as `#RRGGBB`.
     pub accent_color: String,
@@ -192,6 +259,8 @@ impl Default for Settings {
             start_with_last_profile: false,
             minimize_to_tray_on_close: true,
             discord_target: DiscordTarget::All,
+            auto_switch: false,
+            accounts: Vec::new(),
             language: Language::Thai,
             accent_color: DEFAULT_ACCENT.to_string(),
             extra: Map::new(),
@@ -221,6 +290,7 @@ pub struct Config {
     pub settings: Settings,
     pub profiles: Vec<Profile>,
     pub selected_profile_id: Option<String>,
+    pub auto_rules: Vec<AutoRule>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -233,20 +303,21 @@ impl Default for Config {
             settings: Settings::default(),
             profiles: Vec::new(),
             selected_profile_id: None,
+            auto_rules: Vec::new(),
             extra: Map::new(),
         }
     }
 }
 
 impl Config {
-    /// First-launch configuration with the editable starter presets.
+    /// First-launch configuration: the editable starter presets plus the dev pack and its rules.
     pub fn with_presets() -> Self {
-        let profiles = crate::presets::starter_presets();
-        let selected_profile_id = profiles.first().map(|p| p.id.clone());
-        Self {
-            profiles,
-            selected_profile_id,
+        let mut config = Self {
+            profiles: crate::presets::starter_presets(),
             ..Self::default()
-        }
+        };
+        config.add_dev_pack();
+        config.selected_profile_id = config.profiles.first().map(|p| p.id.clone());
+        config
     }
 }

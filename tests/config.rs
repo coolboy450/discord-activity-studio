@@ -19,7 +19,10 @@ fn missing_file_gives_presets_and_first_run_notice() {
     let (_d, store) = store();
     let out = store.load();
     assert_eq!(out.notices, vec![LoadNotice::FirstRun]);
-    assert_eq!(out.config.profiles.len(), 6);
+    assert_eq!(
+        out.config.profiles.len(),
+        6 + discord_activity_studio::autorules::dev_pack_names().len()
+    );
     assert_eq!(out.config.schema_version, CURRENT_SCHEMA_VERSION);
 }
 
@@ -81,7 +84,10 @@ fn malformed_file_is_backed_up_and_defaults_load() {
     let (dir, store) = store();
     fs::write(store.path(), "{ this is not json").unwrap();
     let out = store.load();
-    assert_eq!(out.config.profiles.len(), 6);
+    assert_eq!(
+        out.config.profiles.len(),
+        6 + discord_activity_studio::autorules::dev_pack_names().len()
+    );
     let backup = match &out.notices[..] {
         [LoadNotice::Corrupt { backup: Some(b) }] => b.clone(),
         other => panic!("unexpected notices {other:?}"),

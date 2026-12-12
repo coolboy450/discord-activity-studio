@@ -2,6 +2,7 @@
 //! activities through Discord's local IPC. No user token is ever used.
 
 pub mod app;
+pub mod autorules;
 pub mod autostart;
 pub mod config_store;
 pub mod core;
@@ -13,4 +14,5 @@ pub mod model;
 pub mod paths;
 pub mod presets;
 pub mod profiles;
+pub mod scanner;
 pub mod validation;
