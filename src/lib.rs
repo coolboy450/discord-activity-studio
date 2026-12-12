@@ -14,5 +14,6 @@ pub mod model;
 pub mod paths;
 pub mod presets;
 pub mod profiles;
+pub mod report;
 pub mod scanner;
 pub mod validation;

@@ -165,7 +165,7 @@ impl StudioApp {
         theme::accent_color(accent_rgb(&self.core.config.settings.accent_color))
     }
 
-    fn push_toast(&mut self, text: String, error: bool) {
+    pub(crate) fn push_toast(&mut self, text: String, error: bool) {
         let secs = if error { 7 } else { 3 };
         self.toasts.push(Toast {
             text,

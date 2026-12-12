@@ -194,3 +194,15 @@ fn button_rules_and_maximum_of_two() {
             .any(|i| i.field == Field::Buttons && i.issue == Issue::TooManyButtons { max: 2 })
     );
 }
+
+#[test]
+fn report_masks_user_names_in_paths() {
+    use discord_activity_studio::report::{redact_paths, tail_lines};
+    assert_eq!(
+        redact_paths(r"C:\Users\acer\AppData\Roaming\x"),
+        r"C:\Users\<user>\AppData\Roaming\x"
+    );
+    assert_eq!(redact_paths("/home/bob/.config"), "/home/<user>/.config");
+    assert_eq!(redact_paths("no paths here"), "no paths here");
+    assert_eq!(tail_lines("a\nb\nc", 2), "b\nc");
+}

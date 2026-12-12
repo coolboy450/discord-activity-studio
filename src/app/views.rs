@@ -970,6 +970,7 @@ impl StudioApp {
         let mut open = true;
         let mut changed = false;
         let mut autostart_request = None;
+        let mut copy_report = false;
         let account_profiles: Vec<(String, String)> = self
             .core
             .config
@@ -1128,6 +1129,17 @@ impl StudioApp {
                 });
                 ui.separator();
 
+                ui.horizontal(|ui| {
+                    if ui.button(s.copy_report).clicked() {
+                        copy_report = true;
+                    }
+                });
+                ui.label(
+                    RichText::new(s.copy_report_hint)
+                        .size(11.0)
+                        .color(theme::text_weak()),
+                );
+                ui.add_space(6.0);
                 ui.label(
                     RichText::new(s.config_file)
                         .size(12.0)
@@ -1159,6 +1171,13 @@ impl StudioApp {
         }
         if changed {
             self.core.mark_changed();
+        }
+        if copy_report {
+            let log = std::fs::read_to_string(crate::paths::log_dir().join("app.log"))
+                .unwrap_or_default();
+            let text = crate::report::build_report(&self.core, s, &log);
+            ctx.copy_text(text);
+            self.push_toast(s.toast_report_copied.to_string(), false);
         }
         if let Some(on) = autostart_request {
             self.set_autostart(on);

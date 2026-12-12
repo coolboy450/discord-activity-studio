@@ -145,6 +145,9 @@ strings! {
     auto_on_tag => "AUTO", "AUTO";
 
     config_file => "ไฟล์ตั้งค่า", "Config file";
+    copy_report => "คัดลอกรายงานปัญหา", "Copy problem report";
+    copy_report_hint => "คัดลอกเวอร์ชัน สถานะ และ log ล่าสุดไปคลิปบอร์ด (ไม่มี Application ID ชื่อบัญชี หรือชื่อแอปที่เปิด) ส่งต่อเองเมื่อต้องการ", "Copies version, status and recent log to the clipboard (no Application ID, account names or running apps). Share it yourself if you want help.";
+    toast_report_copied => "คัดลอกรายงานแล้ว", "Report copied";
     open_folder => "เปิดโฟลเดอร์", "Open folder";
     close => "ปิด", "Close";
     windows_only => "ใช้ได้บน Windows เท่านั้น", "Windows only";
