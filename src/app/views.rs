@@ -57,11 +57,11 @@ fn text_field(
         });
     });
     let mut edit = TextEdit::singleline(value)
-        .hint_text(RichText::new(hint).color(Color32::from_rgb(70, 80, 92)))
+        .hint_text(RichText::new(hint).color(Color32::from_rgb(150, 160, 174)))
         .desired_width(f32::INFINITY)
         .margin(Margin::symmetric(6, 4));
     if issue.is_some_and(|i| i.severity() == Severity::Error) {
-        edit = edit.background_color(Color32::from_rgb(30, 12, 14));
+        edit = edit.background_color(Color32::from_rgb(254, 236, 236));
     }
     let changed = ui.add(edit).changed();
     if let Some(i) = issue {
@@ -220,7 +220,7 @@ impl StudioApp {
                             offset: [0, 4],
                             blur: 14,
                             spread: 0,
-                            color: Color32::from_black_alpha(120),
+                            color: Color32::from_black_alpha(40),
                         })
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
@@ -279,7 +279,7 @@ impl StudioApp {
                     rect.left_center() + egui::vec2(4.0, 1.0),
                     rect.right_center() + egui::vec2(-4.0, 1.0),
                 ],
-                Stroke::new(2.0, theme::BG),
+                Stroke::new(2.0, theme::ON_ACCENT),
             );
             ui.label(
                 RichText::new("DISCORD ACTIVITY STUDIO")
@@ -347,9 +347,10 @@ impl StudioApp {
                     self.core.clear();
                 }
                 let blocker = self.core.apply_blocker();
-                let apply = egui::Button::new(RichText::new(s.apply).strong().color(theme::BG))
-                    .fill(accent)
-                    .min_size(egui::vec2(74.0, 24.0));
+                let apply =
+                    egui::Button::new(RichText::new(s.apply).strong().color(theme::ON_ACCENT))
+                        .fill(accent)
+                        .min_size(egui::vec2(74.0, 24.0));
                 let mut resp = ui.add_enabled(blocker.is_none() && !busy, apply);
                 if let Some(b) = &blocker {
                     resp = resp.on_disabled_hover_text(i18n::blocked_text(s, b));
@@ -882,7 +883,7 @@ impl StudioApp {
                         RichText::new(s.preview)
                             .size(11.0)
                             .strong()
-                            .color(theme::BG),
+                            .color(theme::ON_ACCENT),
                     );
                 });
         });
@@ -1155,7 +1156,7 @@ fn open_folder(dir: &std::path::Path) {
 /// Mock profile card. Deliberately generic: it shows what will be sent, not Discord's real UI.
 fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, elapsed_ms: i64) {
     egui::Frame::new()
-        .fill(Color32::from_rgb(17, 21, 27))
+        .fill(Color32::from_rgb(236, 240, 245))
         .stroke(Stroke::new(1.0, LINE))
         .corner_radius(CornerRadius::same(8))
         .show(ui, |ui| {
@@ -1175,9 +1176,9 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
             );
             let avatar = egui::pos2(banner.left() + 40.0, banner.bottom());
             ui.painter()
-                .circle_filled(avatar, 26.0, Color32::from_rgb(17, 21, 27));
+                .circle_filled(avatar, 26.0, Color32::from_rgb(236, 240, 245));
             ui.painter()
-                .circle_filled(avatar, 22.0, Color32::from_rgb(44, 54, 66));
+                .circle_filled(avatar, 22.0, Color32::from_rgb(196, 205, 217));
             ui.painter()
                 .circle_filled(avatar + egui::vec2(15.0, 15.0), 6.0, OK);
 
@@ -1197,7 +1198,7 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                     );
                     ui.add_space(8.0);
                     egui::Frame::new()
-                        .fill(Color32::from_rgb(11, 14, 18))
+                        .fill(Color32::from_rgb(224, 230, 238))
                         .corner_radius(CornerRadius::same(6))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
@@ -1274,7 +1275,7 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                 ui.add_space(6.0);
                                 for b in buttons {
                                     let btn = egui::Button::new(b.label.trim())
-                                        .fill(Color32::from_rgb(36, 44, 54))
+                                        .fill(Color32::from_rgb(210, 217, 227))
                                         .min_size(egui::vec2(ui.available_width(), 26.0));
                                     ui.add(btn).on_hover_text(b.url.trim());
                                 }
@@ -1292,7 +1293,7 @@ fn image_placeholder(ui: &mut egui::Ui, large: &str, small: &str, accent: Color3
     if large.is_empty() {
         painter.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), egui::StrokeKind::Inside);
     } else {
-        painter.rect_filled(rect, 6.0, Color32::from_rgb(30, 38, 48));
+        painter.rect_filled(rect, 6.0, Color32::from_rgb(210, 217, 227));
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
@@ -1303,7 +1304,7 @@ fn image_placeholder(ui: &mut egui::Ui, large: &str, small: &str, accent: Color3
     }
     if !small.is_empty() {
         let c = rect.right_bottom() - egui::vec2(9.0, 9.0);
-        painter.circle_filled(c, 10.0, Color32::from_rgb(11, 14, 18));
+        painter.circle_filled(c, 10.0, Color32::from_rgb(224, 230, 238));
         painter.circle_filled(c, 8.0, accent);
     }
     let tip = [large, small]

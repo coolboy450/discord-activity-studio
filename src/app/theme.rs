@@ -1,19 +1,21 @@
-//! Dark, dense "desktop terminal" look: near-black panels, thin dividers,
+//! Light, calm look: white panels, thin grey dividers,
 //! one configurable accent plus fixed status colours.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
 
-pub const BG: Color32 = Color32::from_rgb(9, 12, 16);
-pub const PANEL: Color32 = Color32::from_rgb(13, 17, 23);
-pub const PANEL_RAISED: Color32 = Color32::from_rgb(19, 25, 33);
-pub const FIELD: Color32 = Color32::from_rgb(7, 10, 14);
-pub const LINE: Color32 = Color32::from_rgb(31, 41, 52);
-pub const TEXT: Color32 = Color32::from_rgb(218, 226, 235);
-pub const TEXT_STRONG: Color32 = Color32::from_rgb(236, 241, 246);
-pub const TEXT_WEAK: Color32 = Color32::from_rgb(145, 158, 173);
-pub const OK: Color32 = Color32::from_rgb(74, 222, 128);
-pub const WARN: Color32 = Color32::from_rgb(251, 191, 36);
-pub const ERR: Color32 = Color32::from_rgb(248, 113, 113);
+pub const BG: Color32 = Color32::from_rgb(243, 245, 248);
+pub const PANEL: Color32 = Color32::from_rgb(255, 255, 255);
+pub const PANEL_RAISED: Color32 = Color32::from_rgb(236, 240, 245);
+pub const FIELD: Color32 = Color32::from_rgb(255, 255, 255);
+pub const LINE: Color32 = Color32::from_rgb(210, 217, 227);
+pub const TEXT: Color32 = Color32::from_rgb(38, 48, 62);
+pub const TEXT_STRONG: Color32 = Color32::from_rgb(14, 22, 34);
+pub const TEXT_WEAK: Color32 = Color32::from_rgb(96, 108, 124);
+/// Text/icons drawn on top of the accent colour (buttons, logo).
+pub const ON_ACCENT: Color32 = Color32::from_rgb(10, 24, 28);
+pub const OK: Color32 = Color32::from_rgb(22, 150, 72);
+pub const WARN: Color32 = Color32::from_rgb(190, 125, 0);
+pub const ERR: Color32 = Color32::from_rgb(205, 40, 40);
 
 pub fn accent_color(rgb: [u8; 3]) -> Color32 {
     Color32::from_rgb(rgb[0], rgb[1], rgb[2])
@@ -25,9 +27,9 @@ pub fn accent_soft(accent: Color32) -> Color32 {
 }
 
 pub fn apply(ctx: &egui::Context, accent: Color32) {
-    let mut v = Visuals::dark();
+    let mut v = Visuals::light();
     v.panel_fill = PANEL;
-    v.window_fill = PANEL_RAISED;
+    v.window_fill = PANEL;
     v.extreme_bg_color = FIELD;
     v.faint_bg_color = PANEL_RAISED;
     v.window_stroke = Stroke::new(1.0, LINE);
@@ -49,8 +51,8 @@ pub fn apply(ctx: &egui::Context, accent: Color32) {
     w.inactive.weak_bg_fill = PANEL_RAISED;
     w.inactive.bg_stroke = Stroke::new(1.0, LINE);
     w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
-    w.hovered.bg_fill = Color32::from_rgb(26, 34, 44);
-    w.hovered.weak_bg_fill = Color32::from_rgb(26, 34, 44);
+    w.hovered.bg_fill = Color32::from_rgb(226, 231, 239);
+    w.hovered.weak_bg_fill = Color32::from_rgb(226, 231, 239);
     w.hovered.bg_stroke = Stroke::new(1.0, accent);
     w.hovered.fg_stroke = Stroke::new(1.0, TEXT_STRONG);
     w.active.bg_fill = accent_soft(accent);
