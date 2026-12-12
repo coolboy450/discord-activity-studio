@@ -1,0 +1,124 @@
+# Discord Activity Studio
+
+แอปเดสก์ท็อป Windows สำหรับสร้าง แก้ไข บันทึก และเปิดใช้ **Discord Rich Presence** แบบกำหนดเอง
+เขียนด้วย Rust + egui/eframe ทำงานผ่าน **Discord local IPC** เท่านั้น
+
+> แอปนี้ **ไม่เคยขอ อ่าน เก็บ หรือส่ง token ของบัญชี Discord** ไม่ใช่ self-bot ไม่ควบคุมหน้าต่าง Discord
+> และไม่ส่งข้อมูลไปเซิร์ฟเวอร์ใด ๆ สิ่งที่ส่งให้ Discord บนเครื่องตัวเองมีแค่ Application ID กับข้อมูลกิจกรรม
+
+![ตัวแก้ไขโปรไฟล์](docs/screenshots/editor.png)
+
+*ภาพจับจากการรันบน Linux (Xvfb) ระหว่างพัฒนา หน้าตาบน Windows ควรใกล้เคียงกัน ยกเว้นฟอนต์*
+
+## ความสามารถ
+
+- **โปรไฟล์กิจกรรม**: สร้าง ทำสำเนา ลบ (มีหน้าต่างยืนยัน) เปลี่ยนชื่อ เลื่อนลำดับ เลือก เปิด/ปิดใช้งาน
+- แต่ละโปรไฟล์มี: ประเภท (Playing / Listening / Watching / Competing), Activity name, Details, State,
+  Large/Small image key + tooltip, เวลาที่ผ่านไป (เปิด/ปิดได้), ปุ่มสูงสุด 2 ปุ่ม (ข้อความ + URL `https://`)
+- **โปรไฟล์ตัวอย่าง** 6 แบบที่แก้หรือลบได้ทั้งหมด: นอน, ทำงาน, เล่นเกม, เขียนโค้ด, Claude กำลังวางแผน, Codex กำลังลงมือทำ
+- **Preview**: การ์ดจำลองที่อัปเดตทันที มีป้าย PREVIEW และข้อความว่า "ไม่ใช่โปรไฟล์ Discord จริง"
+- **ตรวจข้อมูลก่อนส่ง**: ความยาวข้อความตามกฎของ Discord, Application ID 17–20 หลัก, URL ต้องเป็น `https://`
+  ช่องที่ผิดแสดงเป็นสีแดงพร้อมเหตุผล และปุ่ม Apply จะถูกปิดพร้อมบอกสาเหตุ
+- **System tray** (Windows): แสดง/ซ่อนหน้าต่าง, เลือกโปรไฟล์แล้ว Apply, Apply โปรไฟล์ที่เลือก, Clear Activity,
+  เปิด/ปิด Start with Windows, ออกจากโปรแกรม (คลิกซ้ายที่ไอคอน = แสดง/ซ่อน)
+- **ตั้งค่า**: Discord Application ID, เปิดพร้อม Windows, Apply โปรไฟล์ล่าสุดตอนเปิด, ย่อไป tray เมื่อกดปิด,
+  ภาษาไทย/English, สีธีม (6 สีสำเร็จรูป + เลือกเอง)
+- **บันทึกอัตโนมัติ** 0.6 วินาทีหลังแก้ไข แบบ atomic (ไม่ทำให้ไฟล์เสียแม้ปิดกลางคัน) ดู [docs/CONFIGURATION.md](docs/CONFIGURATION.md)
+- **Status bar**: สถานะการบันทึก, สถานะ IPC, ข้อผิดพลาดล่าสุด (ปิดได้), เวลาอัปเดตล่าสุด
+- คีย์ลัด: `Ctrl+Enter` = Apply, `Ctrl+N` = โปรไฟล์ใหม่
+
+## เริ่มใช้งาน
+
+1. สร้าง Discord Application และคัดลอก **Application ID** ตาม [docs/DISCORD_SETUP.md](docs/DISCORD_SETUP.md)
+2. เปิด **Discord Desktop** ไว้
+3. เปิด `discord-activity-studio.exe` → **ตั้งค่า** → วาง Application ID
+4. เลือกโปรไฟล์ → **Apply**
+
+ถ้า Discord ไม่ได้เปิดอยู่ แอปจะแสดง "ไม่พบ Discord Desktop" ที่แถบด้านบนและ status bar โดยไม่ปิดตัวเอง
+เปิด Discord แล้วกด **เชื่อมต่อ** หรือ **Apply** ใหม่ได้เลย
+
+![สถานะเมื่อ Discord ไม่ได้เปิด](docs/screenshots/discord-not-running.png)
+
+## Build จาก source
+
+ต้องมี Rust 1.88 ขึ้นไป (พัฒนาด้วย 1.97)
+
+บน Windows (MSVC หรือ GNU toolchain):
+
+```bash
+cargo build --release
+```
+
+ไฟล์ที่ได้: `target\release\discord-activity-studio.exe`
+
+Cross-compile จาก Linux (วิธีที่ใช้สร้างไฟล์ release ของ repo นี้):
+
+```bash
+rustup target add x86_64-pc-windows-gnu
+```
+
+```bash
+sudo apt-get install -y mingw-w64
+```
+
+```bash
+cargo build --release --target x86_64-pc-windows-gnu
+```
+
+ไฟล์ที่ได้: `target/x86_64-pc-windows-gnu/release/discord-activity-studio.exe`
+
+## ทดสอบ
+
+```bash
+cargo fmt --check
+```
+
+```bash
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+```bash
+cargo test
+```
+
+เทสต์ทั้งหมดใช้ fake ของ Discord (stream ที่เขียนสคริปต์ไว้ และ Unix socket pair) จึงรันได้โดยไม่ต้องมี Discord
+ครอบคลุม: CRUD โปรไฟล์, load/save JSON, กู้ไฟล์ config เสีย, migration จาก v1, validation (Application ID / ฟิลด์ / URL),
+timestamp เปิด/ปิด, ปุ่มสูงสุด 2, การเลือกโปรไฟล์และ clear state, กรณี Discord ไม่ได้เปิด/การเชื่อมต่อขาด
+
+## โครงสร้าง
+
+ดู [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) สำหรับสถาปัตยกรรม เวอร์ชัน crate และเหตุผลที่เลือก
+
+## ข้อจำกัดที่ทราบ
+
+- **ยังไม่ได้ทดสอบกับ Discord จริงและบน Windows จริง**: ไฟล์ `.exe` ถูก cross-compile บน Linux
+  ส่วน tray, registry (Start with Windows) และ named pipe ผ่าน `cargo clippy --target x86_64-pc-windows-gnu`
+  แต่ยังไม่เคยรันบน Windows UI ถูกรันและจับภาพหน้าจอบน Linux (Xvfb) แล้ว
+- Discord มักแสดง **ชื่อ Application** จาก Developer Portal แทนช่อง Activity name
+- ปุ่มจะเห็นได้เฉพาะคนอื่น ตัวเองจะไม่เห็นบนโปรไฟล์
+- Preview เป็นการ์ดจำลอง ไม่ดึงรูปจริง (เพื่อไม่ให้แอปเชื่อมต่ออินเทอร์เน็ต) จะแสดงกรอบ "IMG" แทน
+- ถ้า Discord ถูกปิดหลัง Apply แอปจะรู้ตอนส่งคำสั่งครั้งถัดไป (ไม่มีการ poll เบื้องหลัง) และจะเชื่อมต่อใหม่อัตโนมัติ 1 ครั้ง
+- System tray และ Start with Windows มีเฉพาะบน Windows; บนระบบอื่นตัวเลือกจะถูกปิดไว้
+- ไฟล์ `.exe` ยังไม่มีไอคอนฝังในตัวไฟล์ (ไอคอนหน้าต่างและ tray วาดจากโค้ดตอนรัน) และไม่ได้ code-sign
+  Windows SmartScreen อาจเตือนตอนเปิดครั้งแรก
+- นับความยาวข้อความเป็นจำนวนตัวอักษร Unicode (สระ/วรรณยุกต์ไทยนับเป็น 1 ตัวต่อเครื่องหมาย)
+- ภาษาไทยใช้ฟอนต์ที่มากับ Windows (Leelawadee UI / Tahoma) ไม่ได้แนบฟอนต์มาในโปรแกรม
+
+## ถอนการติดตั้ง / Rollback
+
+แอปเป็นไฟล์ `.exe` เดียว ไม่มีตัวติดตั้ง
+
+1. ปิด Start with Windows ในหน้าตั้งค่า (หรือลบค่า `DiscordActivityStudio` ใน
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)
+2. เลือก **ออกจากโปรแกรม** จาก tray
+3. ลบไฟล์ `.exe`
+4. (ถ้าต้องการ) ลบ `%APPDATA%\DiscordActivityStudio` และ `%LOCALAPPDATA%\DiscordActivityStudio`
+
+ย้อนกลับไปใช้ config ก่อนหน้า: ปิดแอป แล้วคัดลอก `config.json.bak` ทับ `config.json`
+ย้อนกลับเวอร์ชันโค้ด: `git log` แล้ว `git checkout <commit>` ก่อน build ใหม่
+
+## License
+
+MIT ดู [LICENSE](LICENSE) และรายการซอฟต์แวร์บุคคลที่สามใน [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+
+Discord เป็นเครื่องหมายการค้าของ Discord Inc. โปรเจกต์นี้ไม่มีส่วนเกี่ยวข้องหรือได้รับการรับรองจาก Discord Inc.

@@ -1,0 +1,280 @@
+//! egui/eframe application shell.
+
+mod fonts;
+pub mod theme;
+pub mod tray;
+mod views;
+
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Color32, ViewportCommand};
+
+use crate::autostart::{self, Autostart};
+use crate::config_store::ConfigStore;
+use crate::core::{AppCore, AppError};
+use crate::discord::{IpcClient, IpcEvent, IpcEventKind, IpcWorker, SystemConnector};
+use crate::i18n::{self, Strings};
+use crate::model::{DEFAULT_ACCENT, parse_hex_color};
+use crate::validation::Issue;
+use tray::{Tray, TrayAction, TrayModel};
+
+#[derive(Debug, Clone, Default)]
+pub struct StartupOptions {
+    /// Started by Windows at login (`--minimized`): stay in the tray.
+    pub start_hidden: bool,
+}
+
+pub struct StudioApp {
+    core: AppCore,
+    ipc_events: Receiver<IpcEvent>,
+    autostart: Box<dyn Autostart>,
+    /// `None` when the platform has no autostart support.
+    autostart_state: Option<bool>,
+    tray: Option<Tray>,
+    tray_error: Option<String>,
+    window_visible: bool,
+    quitting: bool,
+    exit_cleanup_done: bool,
+    show_settings: bool,
+    confirm_delete: Option<String>,
+    /// Rename buffer: (profile id, text being edited, last validation issue).
+    name_edit: Option<(String, String, Option<Issue>)>,
+    applied_accent: Option<[u8; 3]>,
+}
+
+impl StudioApp {
+    pub fn new(cc: &eframe::CreationContext<'_>, store: ConfigStore, opts: StartupOptions) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        if let Some(font) = fonts::install_thai_fallback(&ctx) {
+            log::info!("Thai fallback font: {font}");
+        } else {
+            log::warn!("no Thai font found; relying on eframe system font fallback");
+        }
+
+        let repaint_ctx = ctx.clone();
+        let (worker, ipc_events) = IpcWorker::spawn(
+            IpcClient::new(SystemConnector),
+            Box::new(move || repaint_ctx.request_repaint()),
+        );
+        let mut core = AppCore::load(store, Box::new(worker));
+
+        let autostart = autostart::system();
+        let autostart_state = if autostart.is_supported() {
+            match autostart.is_enabled() {
+                Ok(on) => {
+                    // The registry is the source of truth.
+                    if core.config.settings.start_with_windows != on {
+                        core.config.settings.start_with_windows = on;
+                        core.mark_changed();
+                    }
+                    Some(on)
+                }
+                Err(e) => {
+                    core.last_error = Some(AppError::Autostart(e));
+                    Some(false)
+                }
+            }
+        } else {
+            None
+        };
+
+        let accent = accent_rgb(&core.config.settings.accent_color);
+        let s = i18n::strings(core.config.settings.language);
+        let (tray, tray_error) = match Tray::new(&ctx, accent, s.app_title) {
+            Ok(t) => (Some(t), None),
+            Err(e) => {
+                log::warn!("tray unavailable: {e}");
+                (None, Some(e))
+            }
+        };
+
+        let window_visible = !(opts.start_hidden && tray.is_some());
+        if !window_visible {
+            log::info!("starting hidden in the tray");
+        } else if opts.start_hidden {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        }
+
+        if let Some(Err(b)) = core.startup_apply() {
+            log::warn!("startup apply blocked: {b:?}");
+        }
+
+        Self {
+            core,
+            ipc_events,
+            autostart,
+            autostart_state,
+            tray,
+            tray_error,
+            window_visible,
+            quitting: false,
+            exit_cleanup_done: false,
+            show_settings: false,
+            confirm_delete: None,
+            name_edit: None,
+            applied_accent: None,
+        }
+    }
+
+    fn s(&self) -> &'static Strings {
+        i18n::strings(self.core.config.settings.language)
+    }
+
+    fn accent(&self) -> Color32 {
+        theme::accent_color(accent_rgb(&self.core.config.settings.accent_color))
+    }
+
+    fn set_window_visible(&mut self, ctx: &egui::Context, visible: bool) {
+        self.window_visible = visible;
+        ctx.send_viewport_cmd(ViewportCommand::Visible(visible));
+        if visible {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+    }
+
+    fn request_quit(&mut self, ctx: &egui::Context) {
+        self.quitting = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
+    fn set_autostart(&mut self, on: bool) {
+        match self.autostart.set_enabled(on) {
+            Ok(()) => {
+                self.autostart_state = Some(on);
+                self.core.config.settings.start_with_windows = on;
+                self.core.mark_changed();
+            }
+            Err(e) => {
+                log::error!("autostart: {e}");
+                self.core.last_error = Some(AppError::Autostart(e));
+                self.autostart_state = self.autostart.is_enabled().ok();
+            }
+        }
+    }
+
+    fn handle_tray(&mut self, ctx: &egui::Context) {
+        let Some(tray) = self.tray.as_mut() else {
+            return;
+        };
+        for action in tray.poll() {
+            match action {
+                TrayAction::ToggleWindow => self.set_window_visible(ctx, !self.window_visible),
+                TrayAction::ApplyProfile(id) => {
+                    let _ = self.core.apply_profile(&id);
+                    self.core.mark_changed(); // selection changed
+                }
+                TrayAction::ApplySelected => {
+                    let _ = self.core.apply_selected();
+                }
+                TrayAction::Clear => self.core.clear(),
+                TrayAction::SetAutostart(on) => self.set_autostart(on),
+                TrayAction::Quit => self.request_quit(ctx),
+            }
+        }
+    }
+
+    fn sync_tray(&mut self) {
+        let s = self.s();
+        let live_name = self
+            .core
+            .live
+            .as_ref()
+            .and_then(|l| self.core.config.profile(&l.profile_id))
+            .map(|p| p.name.clone());
+        let model = TrayModel {
+            profiles: self
+                .core
+                .config
+                .profiles
+                .iter()
+                .map(|p| (p.id.clone(), p.name.clone(), p.enabled))
+                .collect(),
+            selected: self.core.config.selected_profile_id.clone(),
+            autostart: self.autostart_state,
+            language_key: s.apply,
+        };
+        if let Some(tray) = self.tray.as_mut() {
+            tray.sync(s, model);
+            tray.set_tooltip(&tray::tooltip(s, live_name.as_deref()));
+        }
+    }
+
+    /// Save and stop the IPC worker, waiting briefly so Discord gets the clear.
+    fn exit_cleanup(&mut self) {
+        if self.exit_cleanup_done {
+            return;
+        }
+        self.exit_cleanup_done = true;
+        if self.core.is_dirty() {
+            self.core.save_now();
+        }
+        self.core.shutdown_ipc();
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            match self.ipc_events.recv_timeout(left) {
+                Ok(ev) if ev.kind == IpcEventKind::ShutdownComplete => break,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        // Dropping the tray removes the icon from the notification area.
+        self.tray = None;
+        log::info!("exit");
+    }
+}
+
+pub fn accent_rgb(hex: &str) -> [u8; 3] {
+    parse_hex_color(hex)
+        .or_else(|| parse_hex_color(DEFAULT_ACCENT))
+        .unwrap_or([45, 212, 191])
+}
+
+impl eframe::App for StudioApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Ok(ev) = self.ipc_events.try_recv() {
+            self.core.handle_event(ev);
+        }
+        self.handle_tray(ctx);
+
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+            let to_tray =
+                self.core.config.settings.minimize_to_tray_on_close && self.tray.is_some();
+            if to_tray {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.set_window_visible(ctx, false);
+            } else {
+                self.quitting = true;
+            }
+        }
+        if self.quitting {
+            self.exit_cleanup();
+            return;
+        }
+
+        self.core.tick(Instant::now());
+        if self.core.is_dirty() {
+            ctx.request_repaint_after(crate::core::SAVE_DEBOUNCE);
+        }
+
+        let accent = accent_rgb(&self.core.config.settings.accent_color);
+        if self.applied_accent != Some(accent) {
+            theme::apply(ctx, theme::accent_color(accent));
+            self.applied_accent = Some(accent);
+        }
+        self.sync_tray();
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.exit_cleanup();
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        theme::BG.to_normalized_gamma_f32()
+    }
+}

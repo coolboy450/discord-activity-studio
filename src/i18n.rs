@@ -1,0 +1,277 @@
+//! Thai and English UI strings. The macro guarantees both languages define every key.
+
+use crate::config_store::LoadNotice;
+use crate::core::{AppError, ApplyBlocked};
+use crate::discord::{IpcError, IpcOp};
+use crate::model::{ActivityType, Language};
+use crate::validation::{Field, FieldIssue, Issue};
+
+macro_rules! strings {
+    ($($key:ident => $th:expr, $en:expr;)*) => {
+        pub struct Strings { $(pub $key: &'static str,)* }
+        pub const TH: Strings = Strings { $($key: $th,)* };
+        pub const EN: Strings = Strings { $($key: $en,)* };
+    };
+}
+
+strings! {
+    app_title => "Discord Activity Studio", "Discord Activity Studio";
+    profiles => "โปรไฟล์", "PROFILES";
+    new_profile => "+ สร้าง", "+ New";
+    new_profile_name => "โปรไฟล์ใหม่", "New profile";
+    copy_suffix => "(สำเนา)", "(copy)";
+    empty_profiles_title => "ยังไม่มีโปรไฟล์", "No profiles yet";
+    empty_profiles_body => "สร้างโปรไฟล์เพื่อกำหนดสถานะที่จะแสดงบน Discord", "Create a profile to define what Discord shows.";
+    create_profile => "สร้างโปรไฟล์", "Create profile";
+    no_selection => "เลือกโปรไฟล์จากรายการด้านซ้าย", "Select a profile on the left.";
+    disabled_tag => "ปิดใช้", "OFF";
+    live_tag => "LIVE", "LIVE";
+
+    profile_name => "ชื่อโปรไฟล์", "Profile name";
+    enabled => "เปิดใช้งานโปรไฟล์นี้", "Profile enabled";
+    duplicate => "ทำสำเนา", "Duplicate";
+    delete => "ลบ", "Delete";
+    move_up => "เลื่อนขึ้น", "Move up";
+    move_down => "เลื่อนลง", "Move down";
+
+    section_activity => "กิจกรรม", "ACTIVITY";
+    section_images => "รูปภาพ", "IMAGES";
+    section_time => "เวลา", "TIME";
+    section_buttons => "ปุ่ม", "BUTTONS";
+    activity_type => "ประเภท", "Type";
+    activity_name => "ชื่อกิจกรรม", "Activity name";
+    activity_name_hint => "Discord มักแสดงชื่อแอปพลิเคชันแทนช่องนี้", "Discord usually shows the application name instead";
+    details => "รายละเอียด (Details)", "Details";
+    state => "สถานะ (State)", "State";
+    large_image_key => "รูปใหญ่: image key หรือ https URL", "Large image key or https URL";
+    large_image_text => "ข้อความเมื่อชี้รูปใหญ่", "Large image tooltip";
+    small_image_key => "รูปเล็ก: image key หรือ https URL", "Small image key or https URL";
+    small_image_text => "ข้อความเมื่อชี้รูปเล็ก", "Small image tooltip";
+    images_hint => "Image key คือชื่อ asset ที่อัปโหลดไว้ใน Discord Developer Portal", "An image key is the name of an asset uploaded in the Discord Developer Portal.";
+    show_elapsed => "แสดงเวลาที่ผ่านไป (นับจากตอนกด Apply)", "Show elapsed time (from Apply)";
+    button_label => "ข้อความบนปุ่ม", "Label";
+    button_url => "URL (https://)", "URL (https://)";
+    add_button => "+ เพิ่มปุ่ม", "+ Add button";
+    remove => "เอาออก", "Remove";
+    buttons_max => "ใส่ได้สูงสุด 2 ปุ่ม", "Maximum of 2 buttons";
+    buttons_hint => "ปุ่มจะแสดงให้คนอื่นเห็นเท่านั้น คุณจะไม่เห็นปุ่มบนโปรไฟล์ตัวเอง", "Buttons are shown to other people only, not on your own profile.";
+
+    preview => "PREVIEW", "PREVIEW";
+    preview_disclaimer => "ตัวอย่างจำลองเท่านั้น ไม่ใช่โปรไฟล์ Discord จริง", "Mock-up only. This is not your real Discord profile.";
+    preview_you => "ชื่อผู้ใช้ของคุณ", "Your name";
+    preview_app_name => "ชื่อแอปพลิเคชัน", "Application name";
+    preview_empty => "ยังไม่มีข้อมูลกิจกรรม", "No activity details yet";
+    elapsed => "ผ่านไป", "elapsed";
+    type_playing => "กำลังเล่น", "Playing";
+    type_listening => "กำลังฟัง", "Listening to";
+    type_watching => "กำลังดู", "Watching";
+    type_competing => "กำลังแข่งขันใน", "Competing in";
+    type_name_playing => "Playing (เล่น)", "Playing";
+    type_name_listening => "Listening (ฟัง)", "Listening";
+    type_name_watching => "Watching (ดู)", "Watching";
+    type_name_competing => "Competing (แข่งขัน)", "Competing";
+
+    apply => "Apply", "Apply";
+    clear => "Clear", "Clear";
+    connect => "เชื่อมต่อ", "Connect";
+    settings => "ตั้งค่า", "Settings";
+    current_profile => "โปรไฟล์", "Profile";
+    none => "—", "—";
+    status_idle => "ยังไม่เชื่อมต่อ", "Not connected";
+    status_connected => "เชื่อมต่อ Discord แล้ว", "Discord connected";
+    status_disconnected => "ไม่ได้เชื่อมต่อ", "Disconnected";
+    status_working => "กำลังทำงาน…", "Working…";
+    live_now => "กำลังแสดง", "Live";
+    live_outdated => "แก้ไขหลัง Apply แล้ว กด Apply อีกครั้งเพื่ออัปเดต", "Edited since Apply: press Apply to update";
+
+    saved => "บันทึกแล้ว", "Saved";
+    unsaved => "ยังไม่บันทึก", "Unsaved changes";
+    save_failed => "บันทึกไม่สำเร็จ", "Save failed";
+    ipc => "IPC", "IPC";
+    last_error => "ข้อผิดพลาดล่าสุด", "Last error";
+    last_update => "อัปเดตล่าสุด", "Last update";
+    dismiss => "ปิดข้อความ", "Dismiss";
+
+    settings_title => "ตั้งค่า", "Settings";
+    application_id => "Discord Application ID", "Discord Application ID";
+    application_id_hint => "คัดลอกจาก Discord Developer Portal → แอปของคุณ → General Information → Application ID (ไม่ใช่ข้อมูลลับ)", "Copy it from Discord Developer Portal → your app → General Information → Application ID (not a secret).";
+    start_with_windows => "เปิดพร้อม Windows", "Start with Windows";
+    start_with_last => "เปิดแอปแล้ว Apply โปรไฟล์ล่าสุดอัตโนมัติ", "Apply the last selected profile on start";
+    minimize_to_tray => "กดปิดหน้าต่างแล้วย่อไปที่ system tray", "Minimize to tray when closing the window";
+    language => "ภาษา", "Language";
+    accent => "สีธีม", "Accent colour";
+    config_file => "ไฟล์ตั้งค่า", "Config file";
+    open_folder => "เปิดโฟลเดอร์", "Open folder";
+    close => "ปิด", "Close";
+    windows_only => "ใช้ได้บน Windows เท่านั้น", "Windows only";
+    tray_unavailable => "System tray ไม่พร้อมใช้งานบนระบบนี้", "System tray is not available on this system";
+    no_token_note => "แอปนี้ไม่เคยขอหรือเก็บ token ของบัญชี Discord", "This app never asks for or stores a Discord account token.";
+
+    confirm_delete_title => "ลบโปรไฟล์?", "Delete profile?";
+    confirm_delete_body => "ลบ “{name}” ถาวร ย้อนกลับไม่ได้", "“{name}” will be deleted permanently.";
+    confirm_delete_button => "ลบ “{name}”", "Delete “{name}”";
+    cancel => "ยกเลิก", "Cancel";
+
+    tray_show_hide => "แสดง / ซ่อนหน้าต่าง", "Show / hide window";
+    tray_profiles => "เลือกโปรไฟล์และ Apply", "Select profile and apply";
+    tray_apply => "Apply โปรไฟล์ที่เลือก", "Apply selected profile";
+    tray_clear => "Clear Activity", "Clear activity";
+    tray_quit => "ออกจากโปรแกรม", "Quit";
+    quit => "ออก", "Quit";
+
+    err_required => "จำเป็นต้องกรอก", "Required";
+    err_too_short => "อย่างน้อย {n} ตัวอักษร", "At least {n} characters";
+    err_too_long => "ไม่เกิน {n} ตัวอักษร", "At most {n} characters";
+    err_app_id_digits => "ต้องเป็นตัวเลขเท่านั้น", "Digits only";
+    err_app_id_length => "ต้องเป็นตัวเลข 17–20 หลัก", "Must be 17–20 digits";
+    err_url_scheme => "ต้องขึ้นต้นด้วย https://", "Must start with https://";
+    err_url_invalid => "URL ไม่ถูกต้อง", "Not a valid URL";
+    err_control => "มีอักขระที่ใช้ไม่ได้", "Contains characters that are not allowed";
+    err_too_many_buttons => "ใส่ปุ่มได้สูงสุด {n} ปุ่ม", "At most {n} buttons";
+    err_not_found => "ไม่พบโปรไฟล์", "Profile not found";
+    warn_tooltip_no_image => "จะไม่แสดง เพราะยังไม่มีรูป", "Not shown without an image";
+    err_invalid_fields => "แก้ไขช่องที่มีข้อผิดพลาด {n} ช่องก่อน Apply", "Fix {n} invalid field(s) before applying";
+
+    blocked_no_profile => "ยังไม่ได้เลือกโปรไฟล์", "No profile selected";
+    blocked_disabled => "โปรไฟล์นี้ถูกปิดใช้งาน", "This profile is disabled";
+    blocked_app_id => "ตั้งค่า Discord Application ID ให้ถูกต้องก่อน (ตั้งค่า)", "Set a valid Discord Application ID first (Settings)";
+
+    ipc_not_running => "ไม่พบ Discord Desktop: เปิดโปรแกรม Discord แล้วลองอีกครั้ง", "Discord Desktop is not running: start Discord and try again";
+    ipc_closed => "Discord ปิดการเชื่อมต่อ", "Discord closed the connection";
+    ipc_invalid_client => "Discord ไม่รู้จัก Application ID นี้: ตรวจสอบในหน้าตั้งค่า", "Discord does not recognise this Application ID: check Settings";
+    ipc_rejected => "Discord ปฏิเสธคำขอ", "Discord rejected the request";
+    ipc_io => "การเชื่อมต่อกับ Discord ขาด", "Lost the connection to Discord";
+    ipc_protocol => "Discord ตอบกลับในรูปแบบที่ไม่คาดไว้", "Unexpected reply from Discord";
+    ipc_not_connected => "ยังไม่ได้เชื่อมต่อ Discord", "Not connected to Discord";
+    op_connect => "เชื่อมต่อ", "Connect";
+    op_apply => "Apply", "Apply";
+    op_clear => "Clear", "Clear";
+    autostart_failed => "ตั้งค่าเปิดพร้อม Windows ไม่สำเร็จ", "Could not change Start with Windows";
+
+    notice_first_run => "สร้างไฟล์ตั้งค่าพร้อมโปรไฟล์ตัวอย่างแล้ว", "Created a config file with starter profiles";
+    notice_corrupt => "ไฟล์ตั้งค่าเสีย จึงใช้ค่าเริ่มต้น (สำรองไฟล์เดิมไว้แล้ว)", "Config file was unreadable; defaults loaded (old file backed up)";
+    notice_migrated => "อัปเกรดไฟล์ตั้งค่าจากเวอร์ชัน {n} แล้ว", "Upgraded config from version {n}";
+    notice_newer => "ไฟล์ตั้งค่ามาจากเวอร์ชันใหม่กว่า ({n}) เก็บสำเนาไว้แล้ว", "Config is from a newer version ({n}); a copy was kept";
+    notice_repaired => "ซ่อมแซมไฟล์ตั้งค่าบางส่วน (ดูรายละเอียดใน log)", "Parts of the config were repaired (see log)";
+}
+
+pub fn strings(lang: Language) -> &'static Strings {
+    match lang {
+        Language::Thai => &TH,
+        Language::English => &EN,
+    }
+}
+
+fn with_n(template: &str, n: impl std::fmt::Display) -> String {
+    template.replace("{n}", &n.to_string())
+}
+
+pub fn with_name(template: &str, name: &str) -> String {
+    template.replace("{name}", name)
+}
+
+pub fn activity_type_name(s: &Strings, t: ActivityType) -> &'static str {
+    match t {
+        ActivityType::Playing => s.type_name_playing,
+        ActivityType::Listening => s.type_name_listening,
+        ActivityType::Watching => s.type_name_watching,
+        ActivityType::Competing => s.type_name_competing,
+    }
+}
+
+/// Header line in the preview card, e.g. "Playing".
+pub fn activity_type_verb(s: &Strings, t: ActivityType) -> &'static str {
+    match t {
+        ActivityType::Playing => s.type_playing,
+        ActivityType::Listening => s.type_listening,
+        ActivityType::Watching => s.type_watching,
+        ActivityType::Competing => s.type_competing,
+    }
+}
+
+pub fn issue_text(s: &Strings, issue: &Issue) -> String {
+    match issue {
+        Issue::Required => s.err_required.into(),
+        Issue::TooShort { min } => with_n(s.err_too_short, min),
+        Issue::TooLong { max } => with_n(s.err_too_long, max),
+        Issue::ApplicationIdNotNumeric => s.err_app_id_digits.into(),
+        Issue::ApplicationIdLength => s.err_app_id_length.into(),
+        Issue::UrlUnsafeScheme => s.err_url_scheme.into(),
+        Issue::UrlInvalid => s.err_url_invalid.into(),
+        Issue::ContainsControlCharacters => s.err_control.into(),
+        Issue::TooManyButtons { max } => with_n(s.err_too_many_buttons, max),
+        Issue::ProfileNotFound => s.err_not_found.into(),
+        Issue::TooltipWithoutImage => s.warn_tooltip_no_image.into(),
+    }
+}
+
+pub fn field_name(s: &Strings, f: Field) -> String {
+    match f {
+        Field::ApplicationId => s.application_id.into(),
+        Field::ProfileName => s.profile_name.into(),
+        Field::ActivityName => s.activity_name.into(),
+        Field::Details => s.details.into(),
+        Field::State => s.state.into(),
+        Field::LargeImageKey => s.large_image_key.into(),
+        Field::LargeImageText => s.large_image_text.into(),
+        Field::SmallImageKey => s.small_image_key.into(),
+        Field::SmallImageText => s.small_image_text.into(),
+        Field::Buttons => s.section_buttons.into(),
+        Field::ButtonLabel(i) => format!("{} {} – {}", s.section_buttons, i + 1, s.button_label),
+        Field::ButtonUrl(i) => format!("{} {} – URL", s.section_buttons, i + 1),
+    }
+}
+
+pub fn ipc_error_text(s: &Strings, e: &IpcError) -> String {
+    match e {
+        IpcError::DiscordNotRunning => s.ipc_not_running.into(),
+        IpcError::Closed { code: 4000, .. } => s.ipc_invalid_client.into(),
+        IpcError::Closed { code, message } => format!("{} ({code}: {message})", s.ipc_closed),
+        IpcError::Rejected { code, message } => format!("{} ({code}: {message})", s.ipc_rejected),
+        IpcError::Io(m) => format!("{} ({m})", s.ipc_io),
+        IpcError::Protocol(m) => format!("{} ({m})", s.ipc_protocol),
+        IpcError::NotConnected => s.ipc_not_connected.into(),
+    }
+}
+
+pub fn op_name(s: &Strings, op: IpcOp) -> &'static str {
+    match op {
+        IpcOp::Connect => s.op_connect,
+        IpcOp::Apply => s.op_apply,
+        IpcOp::Clear => s.op_clear,
+    }
+}
+
+pub fn blocked_text(s: &Strings, b: &ApplyBlocked) -> String {
+    match b {
+        ApplyBlocked::NoProfileSelected => s.blocked_no_profile.into(),
+        ApplyBlocked::ProfileDisabled => s.blocked_disabled.into(),
+        ApplyBlocked::ApplicationId(issue) => {
+            format!("{} – {}", s.blocked_app_id, issue_text(s, issue))
+        }
+        ApplyBlocked::InvalidProfile(issues) => with_n(s.err_invalid_fields, issues.len()),
+    }
+}
+
+pub fn app_error_text(s: &Strings, e: &AppError) -> String {
+    match e {
+        AppError::Ipc { op, error } => format!("{}: {}", op_name(s, *op), ipc_error_text(s, error)),
+        AppError::Save(m) => format!("{}: {m}", s.save_failed),
+        AppError::Blocked(b) => blocked_text(s, b),
+        AppError::Autostart(m) => format!("{}: {m}", s.autostart_failed),
+    }
+}
+
+pub fn notice_text(s: &Strings, n: &LoadNotice) -> String {
+    match n {
+        LoadNotice::FirstRun => s.notice_first_run.into(),
+        LoadNotice::Corrupt { .. } => s.notice_corrupt.into(),
+        LoadNotice::Migrated { from } => with_n(s.notice_migrated, from),
+        LoadNotice::NewerVersion { found, .. } => with_n(s.notice_newer, found),
+        LoadNotice::Repaired { .. } => s.notice_repaired.into(),
+    }
+}
+
+pub fn field_issue_text(s: &Strings, i: &FieldIssue) -> String {
+    format!("{}: {}", field_name(s, i.field), issue_text(s, &i.issue))
+}

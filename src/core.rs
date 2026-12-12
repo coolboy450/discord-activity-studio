@@ -1,0 +1,327 @@
+//! UI-independent application state: configuration, autosave, and the
+//! Apply/Clear state machine on top of a [`PresenceSink`].
+
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::config_store::{ConfigStore, LoadNotice};
+use crate::discord::{
+    IpcCommand, IpcError, IpcEvent, IpcEventKind, IpcOp, PresenceSink, build_activity,
+};
+use crate::model::{Config, Profile};
+use crate::validation::{self, FieldIssue, Issue};
+
+/// Changes are written this long after the last edit.
+pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(600);
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SaveState {
+    Saved(SystemTime),
+    Unsaved,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Connection {
+    /// No attempt made yet.
+    Idle,
+    /// A command is in flight.
+    Busy(IpcOp),
+    Connected,
+    Disconnected(Option<IpcError>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ApplyBlocked {
+    NoProfileSelected,
+    ProfileDisabled,
+    ApplicationId(Issue),
+    InvalidProfile(Vec<FieldIssue>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AppError {
+    Ipc { op: IpcOp, error: IpcError },
+    Save(String),
+    Blocked(ApplyBlocked),
+    Autostart(String),
+}
+
+/// The activity Discord currently shows (as far as we know).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveActivity {
+    pub profile_id: String,
+    pub started_at_ms: i64,
+    /// Profile as it was when applied; used to detect later edits.
+    pub snapshot: Profile,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Pending {
+    Apply(Box<LiveActivity>),
+    Clear,
+    Connect,
+}
+
+pub struct AppCore {
+    pub config: Config,
+    store: ConfigStore,
+    sink: Box<dyn PresenceSink>,
+    pub connection: Connection,
+    pub live: Option<LiveActivity>,
+    pending: Option<Pending>,
+    pub save_state: SaveState,
+    dirty_since: Option<Instant>,
+    pub last_error: Option<AppError>,
+    pub last_update: Option<SystemTime>,
+    pub load_notices: Vec<LoadNotice>,
+}
+
+pub fn unix_ms(t: SystemTime) -> i64 {
+    t.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+impl AppCore {
+    /// Load configuration from `store` and set up the core.
+    pub fn load(store: ConfigStore, sink: Box<dyn PresenceSink>) -> Self {
+        let outcome = store.load();
+        for n in &outcome.notices {
+            log::info!("config: {n:?}");
+        }
+        let needs_save = !outcome.notices.is_empty();
+        let mut core = Self::with_config(outcome.config, store, sink);
+        core.load_notices = outcome.notices;
+        if needs_save {
+            // Persist presets / migrated / repaired configuration right away.
+            core.save_now();
+        }
+        core
+    }
+
+    pub fn with_config(config: Config, store: ConfigStore, sink: Box<dyn PresenceSink>) -> Self {
+        Self {
+            config,
+            store,
+            sink,
+            connection: Connection::Idle,
+            live: None,
+            pending: None,
+            save_state: SaveState::Saved(SystemTime::now()),
+            dirty_since: None,
+            last_error: None,
+            last_update: None,
+            load_notices: Vec::new(),
+        }
+    }
+
+    pub fn store(&self) -> &ConfigStore {
+        &self.store
+    }
+
+    /// Record that `config` changed; it is saved after [`SAVE_DEBOUNCE`].
+    pub fn mark_changed(&mut self) {
+        self.dirty_since = Some(Instant::now());
+        self.save_state = SaveState::Unsaved;
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.dirty_since.is_some()
+    }
+
+    /// Save if the debounce period has passed. Returns true when a save was attempted.
+    pub fn tick(&mut self, now: Instant) -> bool {
+        match self.dirty_since {
+            Some(t) if now.duration_since(t) >= SAVE_DEBOUNCE => {
+                self.save_now();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn save_now(&mut self) {
+        match self.store.save(&self.config) {
+            Ok(()) => {
+                self.dirty_since = None;
+                self.save_state = SaveState::Saved(SystemTime::now());
+            }
+            Err(e) => {
+                log::error!("saving config failed: {e}");
+                let msg = e.to_string();
+                self.save_state = SaveState::Failed(msg.clone());
+                self.last_error = Some(AppError::Save(msg));
+                // Retry on the next debounce instead of spinning.
+                self.dirty_since = Some(Instant::now());
+            }
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Why the selected profile cannot be applied right now, if anything.
+    pub fn apply_blocker(&self) -> Option<ApplyBlocked> {
+        let Some(profile) = self.config.selected_profile() else {
+            return Some(ApplyBlocked::NoProfileSelected);
+        };
+        Self::blocker_for(&self.config, profile)
+    }
+
+    fn blocker_for(config: &Config, profile: &Profile) -> Option<ApplyBlocked> {
+        if !profile.enabled {
+            return Some(ApplyBlocked::ProfileDisabled);
+        }
+        if let Err(issue) = validation::validate_application_id(&config.settings.application_id) {
+            return Some(ApplyBlocked::ApplicationId(issue));
+        }
+        let issues = validation::blocking_issues(profile);
+        (!issues.is_empty()).then_some(ApplyBlocked::InvalidProfile(issues))
+    }
+
+    /// Send the selected profile to Discord.
+    pub fn apply_selected(&mut self) -> Result<(), ApplyBlocked> {
+        let id = self
+            .config
+            .selected_profile_id
+            .clone()
+            .ok_or(ApplyBlocked::NoProfileSelected)?;
+        self.apply_profile(&id)
+    }
+
+    /// Select a profile and send it to Discord.
+    pub fn apply_profile(&mut self, id: &str) -> Result<(), ApplyBlocked> {
+        if !self.config.select_profile(id) {
+            return Err(self.block(ApplyBlocked::NoProfileSelected));
+        }
+        let profile = self.config.profile(id).expect("selected").clone();
+        if let Some(b) = Self::blocker_for(&self.config, &profile) {
+            return Err(self.block(b));
+        }
+        // Re-applying the live profile keeps its elapsed timer running.
+        let started_at_ms = match &self.live {
+            Some(live) if live.profile_id == id => live.started_at_ms,
+            _ => unix_ms(SystemTime::now()),
+        };
+        let activity = build_activity(&profile, started_at_ms);
+        self.pending = Some(Pending::Apply(Box::new(LiveActivity {
+            profile_id: id.to_string(),
+            started_at_ms,
+            snapshot: profile,
+        })));
+        self.connection = Connection::Busy(IpcOp::Apply);
+        self.sink.send(IpcCommand::Apply {
+            application_id: self.config.settings.application_id.clone(),
+            profile_id: id.to_string(),
+            activity: Box::new(activity),
+        });
+        Ok(())
+    }
+
+    fn block(&mut self, b: ApplyBlocked) -> ApplyBlocked {
+        self.last_error = Some(AppError::Blocked(b.clone()));
+        b
+    }
+
+    pub fn clear(&mut self) {
+        self.pending = Some(Pending::Clear);
+        self.connection = Connection::Busy(IpcOp::Clear);
+        self.sink.send(IpcCommand::Clear);
+    }
+
+    pub fn connect(&mut self) -> Result<(), ApplyBlocked> {
+        if let Err(issue) =
+            validation::validate_application_id(&self.config.settings.application_id)
+        {
+            return Err(self.block(ApplyBlocked::ApplicationId(issue)));
+        }
+        self.pending = Some(Pending::Connect);
+        self.connection = Connection::Busy(IpcOp::Connect);
+        self.sink.send(IpcCommand::Connect {
+            application_id: self.config.settings.application_id.clone(),
+        });
+        Ok(())
+    }
+
+    /// Disconnect from Discord (also removes the activity).
+    pub fn disconnect(&mut self) {
+        self.sink.send(IpcCommand::Disconnect);
+    }
+
+    /// Clear the activity and stop the IPC worker (on exit).
+    pub fn shutdown_ipc(&mut self) {
+        self.sink.send(IpcCommand::Clear);
+        self.sink.send(IpcCommand::Shutdown);
+    }
+
+    /// Apply the last selected profile if the user enabled that setting.
+    pub fn startup_apply(&mut self) -> Option<Result<(), ApplyBlocked>> {
+        if !self.config.settings.start_with_last_profile || self.config.selected_profile().is_none()
+        {
+            return None;
+        }
+        Some(self.apply_selected())
+    }
+
+    pub fn handle_event(&mut self, ev: IpcEvent) {
+        self.last_update = Some(ev.at);
+        match ev.kind {
+            IpcEventKind::Connected => {
+                self.pending = None;
+                self.last_error = None;
+            }
+            IpcEventKind::Applied { profile_id } => {
+                if let Some(Pending::Apply(live)) = self.pending.take()
+                    && live.profile_id == profile_id
+                {
+                    self.live = Some(*live);
+                }
+                self.last_error = None;
+            }
+            IpcEventKind::Cleared => {
+                self.pending = None;
+                self.live = None;
+            }
+            IpcEventKind::Disconnected | IpcEventKind::ShutdownComplete => {
+                self.pending = None;
+                self.live = None;
+            }
+            IpcEventKind::Failed { op, error } => {
+                log::warn!("Discord {op:?} failed: {error}");
+                self.pending = None;
+                if !ev.connected {
+                    // No connection means Discord shows nothing from us.
+                    self.live = None;
+                }
+                self.last_error = Some(AppError::Ipc { op, error });
+            }
+        }
+        self.connection = if let Some(p) = &self.pending {
+            Connection::Busy(match p {
+                Pending::Apply(_) => IpcOp::Apply,
+                Pending::Clear => IpcOp::Clear,
+                Pending::Connect => IpcOp::Connect,
+            })
+        } else if ev.connected {
+            Connection::Connected
+        } else {
+            match &self.last_error {
+                Some(AppError::Ipc { error, .. }) => Connection::Disconnected(Some(error.clone())),
+                _ => Connection::Disconnected(None),
+            }
+        };
+    }
+
+    /// The live activity's profile was edited after it was applied.
+    pub fn live_is_outdated(&self) -> bool {
+        match &self.live {
+            Some(live) => self.config.profile(&live.profile_id) != Some(&live.snapshot),
+            None => false,
+        }
+    }
+
+    pub fn dismiss_error(&mut self) {
+        self.last_error = None;
+    }
+}
