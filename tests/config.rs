@@ -262,3 +262,16 @@ fn discord_target_defaults_to_all_and_round_trips() {
     let v = serde_json::to_value(&out.config).unwrap();
     assert_eq!(v["settings"]["discord_target"], json!("first"));
 }
+
+#[test]
+fn theme_defaults_to_light_and_round_trips() {
+    use discord_activity_studio::model::ThemeMode;
+    let (_d, store) = store();
+    assert_eq!(store.load().config.settings.theme, ThemeMode::Light);
+    fs::write(
+        store.path(),
+        r#"{"schema_version":2,"settings":{"theme":"dark"},"profiles":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(store.load().config.settings.theme, ThemeMode::Dark);
+}

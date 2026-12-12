@@ -8,12 +8,12 @@ use eframe::egui::{
 };
 
 use super::StudioApp;
-use super::theme::{self, ERR, LINE, OK, PANEL, TEXT, TEXT_STRONG, TEXT_WEAK, WARN};
+use super::theme;
 use crate::core::{Connection, SaveState, unix_ms};
 use crate::i18n::{self, Strings};
 use crate::model::{
     ACCENT_PRESETS, ActivityButton, ActivityType, DiscordTarget, Language, MAX_BUTTONS, Profile,
-    format_hex_color,
+    ThemeMode, format_hex_color,
 };
 use crate::validation::{self, Field, FieldIssue, Severity};
 
@@ -44,10 +44,14 @@ fn text_field(
     issue: Option<&FieldIssue>,
 ) -> bool {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(label).size(12.0).color(TEXT_WEAK));
+        ui.label(RichText::new(label).size(12.0).color(theme::text_weak()));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let n = value.trim().chars().count();
-            let color = if n > max { ERR } else { TEXT_WEAK };
+            let color = if n > max {
+                theme::err()
+            } else {
+                theme::text_weak()
+            };
             ui.label(
                 RichText::new(format!("{n}/{max}"))
                     .size(11.0)
@@ -57,18 +61,18 @@ fn text_field(
         });
     });
     let mut edit = TextEdit::singleline(value)
-        .hint_text(RichText::new(hint).color(Color32::from_rgb(150, 160, 174)))
+        .hint_text(RichText::new(hint).color(theme::hint()))
         .desired_width(f32::INFINITY)
         .margin(Margin::symmetric(6, 4));
     if issue.is_some_and(|i| i.severity() == Severity::Error) {
-        edit = edit.background_color(Color32::from_rgb(254, 236, 236));
+        edit = edit.background_color(theme::error_field());
     }
     let changed = ui.add(edit).changed();
     if let Some(i) = issue {
         let color = if i.severity() == Severity::Error {
-            ERR
+            theme::err()
         } else {
-            WARN
+            theme::warn()
         };
         ui.label(
             RichText::new(i18n::issue_text(s, &i.issue))
@@ -101,7 +105,11 @@ fn tab_bar(
         ui.spacing_mut().item_spacing.x = 4.0;
         for (tab, label, error) in tabs {
             let selected = *current == *tab;
-            let color = if selected { TEXT_STRONG } else { TEXT_WEAK };
+            let color = if selected {
+                theme::text_strong()
+            } else {
+                theme::text_weak()
+            };
             let resp = ui.add(
                 egui::Button::new(RichText::new(*label).size(14.0).strong().color(color))
                     .frame(false)
@@ -119,8 +127,11 @@ fn tab_bar(
                 );
             }
             if *error {
-                ui.painter()
-                    .circle_filled(resp.rect.right_top() + egui::vec2(-8.0, 8.0), 3.5, ERR);
+                ui.painter().circle_filled(
+                    resp.rect.right_top() + egui::vec2(-8.0, 8.0),
+                    3.5,
+                    theme::err(),
+                );
             }
             if resp.clicked() {
                 *current = *tab;
@@ -143,7 +154,7 @@ impl StudioApp {
             .exact_size(46.0)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(Margin::symmetric(12, 6)),
             )
             .show(ui, |ui| self.top_bar(ui));
@@ -151,7 +162,7 @@ impl StudioApp {
             .exact_size(26.0)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(Margin::symmetric(12, 4)),
             )
             .show(ui, |ui| self.status_bar(ui));
@@ -161,7 +172,7 @@ impl StudioApp {
             .size_range(190.0..=360.0)
             .frame(
                 egui::Frame::new()
-                    .fill(PANEL)
+                    .fill(theme::panel())
                     .inner_margin(Margin::same(10)),
             )
             .show(ui, |ui| self.sidebar(ui));
@@ -171,14 +182,14 @@ impl StudioApp {
             .size_range(280.0..=440.0)
             .frame(
                 egui::Frame::new()
-                    .fill(PANEL)
+                    .fill(theme::panel())
                     .inner_margin(Margin::same(12)),
             )
             .show(ui, |ui| self.preview(ui));
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(Margin::symmetric(18, 12)),
             )
             .show(ui, |ui| self.editor(ui));
@@ -210,9 +221,9 @@ impl StudioApp {
             .show(ctx, |ui| {
                 ui.set_max_width(360.0);
                 for (i, t) in self.toasts.iter().enumerate().rev() {
-                    let color = if t.error { ERR } else { OK };
+                    let color = if t.error { theme::err() } else { theme::ok() };
                     let resp = egui::Frame::new()
-                        .fill(theme::PANEL_RAISED)
+                        .fill(theme::panel_raised())
                         .stroke(Stroke::new(1.0, color))
                         .corner_radius(CornerRadius::same(8))
                         .inner_margin(Margin::symmetric(14, 10))
@@ -220,7 +231,7 @@ impl StudioApp {
                             offset: [0, 4],
                             blur: 14,
                             spread: 0,
-                            color: Color32::from_black_alpha(40),
+                            color: theme::shadow(),
                         })
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
@@ -229,7 +240,11 @@ impl StudioApp {
                                         .color(color)
                                         .strong(),
                                 );
-                                ui.label(RichText::new(&t.text).color(TEXT_STRONG).size(14.0));
+                                ui.label(
+                                    RichText::new(&t.text)
+                                        .color(theme::text_strong())
+                                        .size(14.0),
+                                );
                             });
                         })
                         .response
@@ -279,21 +294,21 @@ impl StudioApp {
                     rect.left_center() + egui::vec2(4.0, 1.0),
                     rect.right_center() + egui::vec2(-4.0, 1.0),
                 ],
-                Stroke::new(2.0, theme::ON_ACCENT),
+                Stroke::new(2.0, theme::on_accent()),
             );
             ui.label(
                 RichText::new("DISCORD ACTIVITY STUDIO")
                     .strong()
                     .size(13.0)
-                    .color(TEXT_STRONG),
+                    .color(theme::text_strong()),
             );
             ui.separator();
 
             let (color, text) = match &self.core.connection {
-                Connection::Idle => (TEXT_WEAK, s.status_idle),
-                Connection::Busy(_) => (WARN, s.status_working),
-                Connection::Connected => (OK, s.status_connected),
-                Connection::Disconnected(_) => (ERR, s.status_disconnected),
+                Connection::Idle => (theme::text_weak(), s.status_idle),
+                Connection::Busy(_) => (theme::warn(), s.status_working),
+                Connection::Connected => (theme::ok(), s.status_connected),
+                Connection::Disconnected(_) => (theme::err(), s.status_disconnected),
             };
             let pill = theme::pill(ui, color, text);
             if let Connection::Disconnected(Some(e)) = &self.core.connection {
@@ -309,7 +324,11 @@ impl StudioApp {
                 .config
                 .selected_profile()
                 .map_or(s.none.to_string(), |p| p.name.clone());
-            ui.label(RichText::new(s.current_profile).size(12.0).color(TEXT_WEAK));
+            ui.label(
+                RichText::new(s.current_profile)
+                    .size(12.0)
+                    .color(theme::text_weak()),
+            );
             ui.label(RichText::new(selected).strong());
 
             if let Some(live) = &self.core.live {
@@ -319,10 +338,10 @@ impl StudioApp {
                     .profile(&live.profile_id)
                     .map_or("?".to_string(), |p| p.name.clone());
                 if self.core.live_is_outdated() {
-                    theme::pill(ui, WARN, &format!("{}: {name}", s.live_now))
+                    theme::pill(ui, theme::warn(), &format!("{}: {name}", s.live_now))
                         .on_hover_text(s.live_outdated);
                 } else {
-                    theme::pill(ui, OK, &format!("{}: {name}", s.live_now));
+                    theme::pill(ui, theme::ok(), &format!("{}: {name}", s.live_now));
                 }
             }
 
@@ -331,7 +350,7 @@ impl StudioApp {
                     self.show_settings = !self.show_settings;
                 }
                 let auto_label = if self.core.config.settings.auto_switch {
-                    RichText::new(s.auto_button).color(OK)
+                    RichText::new(s.auto_button).color(theme::ok())
                 } else {
                     RichText::new(s.auto_button)
                 };
@@ -348,7 +367,7 @@ impl StudioApp {
                 }
                 let blocker = self.core.apply_blocker();
                 let apply =
-                    egui::Button::new(RichText::new(s.apply).strong().color(theme::ON_ACCENT))
+                    egui::Button::new(RichText::new(s.apply).strong().color(theme::on_accent()))
                         .fill(accent)
                         .min_size(egui::vec2(74.0, 24.0));
                 let mut resp = ui.add_enabled(blocker.is_none() && !busy, apply);
@@ -380,21 +399,24 @@ impl StudioApp {
         ui.horizontal_centered(|ui| {
             let small = |t: String, c: Color32| RichText::new(t).size(11.5).color(c);
             match &self.core.save_state {
-                SaveState::Saved(t) => {
-                    ui.label(small(format!("● {} {}", s.saved, fmt_time(*t)), OK))
+                SaveState::Saved(t) => ui.label(small(
+                    format!("● {} {}", s.saved, fmt_time(*t)),
+                    theme::ok(),
+                )),
+                SaveState::Unsaved => ui.label(small(format!("● {}", s.unsaved), theme::warn())),
+                SaveState::Failed(e) => {
+                    ui.label(small(format!("● {}: {e}", s.save_failed), theme::err()))
                 }
-                SaveState::Unsaved => ui.label(small(format!("● {}", s.unsaved), WARN)),
-                SaveState::Failed(e) => ui.label(small(format!("● {}: {e}", s.save_failed), ERR)),
             };
             ui.separator();
             let ipc = match &self.core.connection {
-                Connection::Idle => (s.status_idle.to_string(), TEXT_WEAK),
+                Connection::Idle => (s.status_idle.to_string(), theme::text_weak()),
                 Connection::Busy(op) => (
                     format!("{} {}", i18n::op_name(s, *op), s.status_working),
-                    WARN,
+                    theme::warn(),
                 ),
-                Connection::Connected => (s.status_connected.to_string(), OK),
-                Connection::Disconnected(_) => (s.status_disconnected.to_string(), ERR),
+                Connection::Connected => (s.status_connected.to_string(), theme::ok()),
+                Connection::Disconnected(_) => (s.status_disconnected.to_string(), theme::err()),
             };
             ui.label(small(format!("{}: {}", s.ipc, ipc.0), ipc.1));
             ui.separator();
@@ -403,11 +425,11 @@ impl StudioApp {
             if let Some(err) = &self.core.last_error {
                 ui.label(small(
                     format!("{}: {}", s.last_error, i18n::app_error_text(s, err)),
-                    ERR,
+                    theme::err(),
                 ));
                 dismiss = ui.small_button("✕").on_hover_text(s.dismiss).clicked();
             } else if let Some(notice) = self.core.load_notices.first() {
-                ui.label(small(i18n::notice_text(s, notice), TEXT_WEAK));
+                ui.label(small(i18n::notice_text(s, notice), theme::text_weak()));
                 if ui.small_button("✕").on_hover_text(s.dismiss).clicked() {
                     self.core.load_notices.remove(0);
                 }
@@ -418,7 +440,7 @@ impl StudioApp {
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let t = self.core.last_update.map_or(s.none.to_string(), fmt_time);
-                ui.label(small(format!("{}: {t}", s.last_update), TEXT_WEAK));
+                ui.label(small(format!("{}: {t}", s.last_update), theme::text_weak()));
             });
         });
     }
@@ -433,7 +455,7 @@ impl StudioApp {
                 RichText::new(s.profiles)
                     .size(11.0)
                     .strong()
-                    .color(TEXT_WEAK),
+                    .color(theme::text_weak()),
             );
             ui.label(
                 RichText::new(self.core.config.profiles.len().to_string())
@@ -461,12 +483,12 @@ impl StudioApp {
                 ui.label(
                     RichText::new(s.empty_profiles_title)
                         .strong()
-                        .color(TEXT_STRONG),
+                        .color(theme::text_strong()),
                 );
                 ui.label(
                     RichText::new(s.empty_profiles_body)
                         .size(12.0)
-                        .color(TEXT_WEAK),
+                        .color(theme::text_weak()),
                 );
                 ui.add_space(8.0);
                 if ui.button(s.create_profile).clicked() {
@@ -506,10 +528,14 @@ impl StudioApp {
                             accent,
                         );
                     } else if resp.hovered() {
-                        painter.rect_filled(rect, 3.0, theme::PANEL_RAISED);
+                        painter.rect_filled(rect, 3.0, theme::panel_raised());
                     }
                     let dim = !p.enabled;
-                    let name_color = if dim { TEXT_WEAK } else { TEXT_STRONG };
+                    let name_color = if dim {
+                        theme::text_weak()
+                    } else {
+                        theme::text_strong()
+                    };
                     let badge_w = 44.0;
                     let text_clip = egui::Rect::from_min_max(
                         rect.min,
@@ -537,12 +563,12 @@ impl StudioApp {
                         Align2::LEFT_TOP,
                         secondary,
                         FontId::proportional(12.0),
-                        TEXT_WEAK,
+                        theme::text_weak(),
                     );
                     let badge = if live_id.as_deref() == Some(p.id.as_str()) {
-                        Some((s.live_tag, OK))
+                        Some((s.live_tag, theme::ok()))
                     } else if dim {
-                        Some((s.disabled_tag, TEXT_WEAK))
+                        Some((s.disabled_tag, theme::text_weak()))
                     } else {
                         None
                     };
@@ -562,7 +588,7 @@ impl StudioApp {
                 }
                 if shown == 0 {
                     ui.add_space(12.0);
-                    ui.label(RichText::new(s.no_search_results).color(TEXT_WEAK));
+                    ui.label(RichText::new(s.no_search_results).color(theme::text_weak()));
                 }
             });
         if let Some(id) = clicked {
@@ -578,7 +604,7 @@ impl StudioApp {
         let accent = self.accent();
         let Some(id) = self.core.config.selected_profile_id.clone() else {
             ui.centered_and_justified(|ui| {
-                ui.label(RichText::new(s.no_selection).color(TEXT_WEAK));
+                ui.label(RichText::new(s.no_selection).color(theme::text_weak()));
             });
             return;
         };
@@ -614,7 +640,10 @@ impl StudioApp {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(RichText::new(s.delete).color(ERR)).clicked() {
+                if ui
+                    .button(RichText::new(s.delete).color(theme::err()))
+                    .clicked()
+                {
                     action = Some("delete");
                 }
                 if ui.button("↓").on_hover_text(s.move_down).clicked() {
@@ -632,7 +661,7 @@ impl StudioApp {
             ui.label(
                 RichText::new(i18n::issue_text(s, issue))
                     .size(11.0)
-                    .color(ERR),
+                    .color(theme::err()),
             );
         }
         match action {
@@ -707,7 +736,11 @@ impl StudioApp {
 
                     theme::section(ui, s.section_activity, accent);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(s.activity_type).size(12.0).color(TEXT_WEAK));
+                        ui.label(
+                            RichText::new(s.activity_type)
+                                .size(12.0)
+                                .color(theme::text_weak()),
+                        );
                         egui::ComboBox::from_id_salt("activity_type")
                             .selected_text(i18n::activity_type_name(s, profile.activity_type))
                             .width(200.0)
@@ -753,7 +786,11 @@ impl StudioApp {
                 }
                 if tab == EditorTab::Images {
                     theme::section(ui, s.section_images, accent);
-                    ui.label(RichText::new(s.images_hint).size(11.0).color(TEXT_WEAK));
+                    ui.label(
+                        RichText::new(s.images_hint)
+                            .size(11.0)
+                            .color(theme::text_weak()),
+                    );
                     ui.columns(2, |cols| {
                         changed |= text_field(
                             &mut cols[0],
@@ -800,11 +837,15 @@ impl StudioApp {
                         .changed();
 
                     theme::section(ui, s.section_buttons, accent);
-                    ui.label(RichText::new(s.buttons_hint).size(11.0).color(TEXT_WEAK));
+                    ui.label(
+                        RichText::new(s.buttons_hint)
+                            .size(11.0)
+                            .color(theme::text_weak()),
+                    );
                     let mut remove = None;
                     for (i, b) in profile.buttons.iter_mut().enumerate() {
                         egui::Frame::new()
-                            .stroke(Stroke::new(1.0, LINE))
+                            .stroke(Stroke::new(1.0, theme::line()))
                             .corner_radius(CornerRadius::same(4))
                             .inner_margin(Margin::same(8))
                             .show(ui, |ui| {
@@ -856,7 +897,11 @@ impl StudioApp {
                             changed |= profile.add_button(ActivityButton::new("", "https://"));
                         }
                         if full {
-                            ui.label(RichText::new(s.buttons_max).size(11.0).color(TEXT_WEAK));
+                            ui.label(
+                                RichText::new(s.buttons_max)
+                                    .size(11.0)
+                                    .color(theme::text_weak()),
+                            );
                         }
                     });
                 }
@@ -883,19 +928,19 @@ impl StudioApp {
                         RichText::new(s.preview)
                             .size(11.0)
                             .strong()
-                            .color(theme::ON_ACCENT),
+                            .color(theme::on_accent()),
                     );
                 });
         });
         ui.label(
             RichText::new(s.preview_disclaimer)
                 .size(11.0)
-                .color(TEXT_WEAK),
+                .color(theme::text_weak()),
         );
         ui.add_space(8.0);
 
         let Some(p) = self.core.config.selected_profile() else {
-            ui.label(RichText::new(s.no_selection).color(TEXT_WEAK));
+            ui.label(RichText::new(s.no_selection).color(theme::text_weak()));
             return;
         };
         let elapsed_ms = match &self.core.live {
@@ -910,7 +955,7 @@ impl StudioApp {
             ui.label(
                 RichText::new(format!("• {}", i18n::field_issue_text(s, i)))
                     .size(11.0)
-                    .color(ERR),
+                    .color(theme::err()),
             );
         }
     }
@@ -953,19 +998,23 @@ impl StudioApp {
                     )
                     .changed();
                 match validation::validate_application_id(&settings.application_id) {
-                    Ok(()) => ui.label(RichText::new("✓").color(OK)),
+                    Ok(()) => ui.label(RichText::new("✓").color(theme::ok())),
                     Err(issue) => ui.label(
                         RichText::new(i18n::issue_text(s, &issue))
                             .size(11.0)
-                            .color(ERR),
+                            .color(theme::err()),
                     ),
                 };
                 ui.label(
                     RichText::new(s.application_id_hint)
                         .size(11.0)
-                        .color(TEXT_WEAK),
+                        .color(theme::text_weak()),
                 );
-                ui.label(RichText::new(s.no_token_note).size(11.0).color(TEXT_WEAK));
+                ui.label(
+                    RichText::new(s.no_token_note)
+                        .size(11.0)
+                        .color(theme::text_weak()),
+                );
                 ui.separator();
 
                 match self.autostart_state {
@@ -1016,7 +1065,11 @@ impl StudioApp {
                         )
                         .changed();
                 });
-                ui.label(RichText::new(s.target_hint).size(11.0).color(TEXT_WEAK));
+                ui.label(
+                    RichText::new(s.target_hint)
+                        .size(11.0)
+                        .color(theme::text_weak()),
+                );
                 ui.separator();
                 changed |= super::auto_view::accounts_section(
                     ui,
@@ -1037,6 +1090,15 @@ impl StudioApp {
                         .changed();
                 });
                 ui.horizontal(|ui| {
+                    ui.label(s.theme_label);
+                    changed |= ui
+                        .selectable_value(&mut settings.theme, ThemeMode::Light, s.theme_light)
+                        .changed();
+                    changed |= ui
+                        .selectable_value(&mut settings.theme, ThemeMode::Dark, s.theme_dark)
+                        .changed();
+                });
+                ui.horizontal(|ui| {
                     ui.label(s.accent);
                     for (name, hex) in ACCENT_PRESETS {
                         let rgb = super::accent_rgb(hex);
@@ -1049,7 +1111,7 @@ impl StudioApp {
                             ui.painter().rect_stroke(
                                 rect.expand(2.0),
                                 4.0,
-                                Stroke::new(1.5, TEXT_STRONG),
+                                Stroke::new(1.5, theme::text_strong()),
                                 egui::StrokeKind::Outside,
                             );
                         }
@@ -1066,7 +1128,11 @@ impl StudioApp {
                 });
                 ui.separator();
 
-                ui.label(RichText::new(s.config_file).size(12.0).color(TEXT_WEAK));
+                ui.label(
+                    RichText::new(s.config_file)
+                        .size(12.0)
+                        .color(theme::text_weak()),
+                );
                 let path = self.core.store().path().to_path_buf();
                 ui.horizontal(|ui| {
                     ui.label(
@@ -1117,7 +1183,7 @@ impl StudioApp {
             ui.horizontal(|ui| {
                 let del = egui::Button::new(
                     RichText::new(i18n::with_name(s.confirm_delete_button, &name))
-                        .color(TEXT_STRONG),
+                        .color(theme::text_strong()),
                 )
                 .fill(Color32::from_rgb(127, 29, 29));
                 if ui.add(del).clicked() {
@@ -1156,8 +1222,8 @@ fn open_folder(dir: &std::path::Path) {
 /// Mock profile card. Deliberately generic: it shows what will be sent, not Discord's real UI.
 fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, elapsed_ms: i64) {
     egui::Frame::new()
-        .fill(Color32::from_rgb(236, 240, 245))
-        .stroke(Stroke::new(1.0, LINE))
+        .fill(theme::card())
+        .stroke(Stroke::new(1.0, theme::line()))
         .corner_radius(CornerRadius::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1175,12 +1241,11 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                 theme::accent_soft(accent),
             );
             let avatar = egui::pos2(banner.left() + 40.0, banner.bottom());
+            ui.painter().circle_filled(avatar, 26.0, theme::card());
             ui.painter()
-                .circle_filled(avatar, 26.0, Color32::from_rgb(236, 240, 245));
+                .circle_filled(avatar, 22.0, theme::card_avatar());
             ui.painter()
-                .circle_filled(avatar, 22.0, Color32::from_rgb(196, 205, 217));
-            ui.painter()
-                .circle_filled(avatar + egui::vec2(15.0, 15.0), 6.0, OK);
+                .circle_filled(avatar + egui::vec2(15.0, 15.0), 6.0, theme::ok());
 
             egui::Frame::new()
                 .inner_margin(Margin {
@@ -1194,11 +1259,11 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                         RichText::new(s.preview_you)
                             .strong()
                             .size(15.0)
-                            .color(TEXT_STRONG),
+                            .color(theme::text_strong()),
                     );
                     ui.add_space(8.0);
                     egui::Frame::new()
-                        .fill(Color32::from_rgb(224, 230, 238))
+                        .fill(theme::card_inner())
                         .corner_radius(CornerRadius::same(6))
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
@@ -1209,7 +1274,7 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                 )
                                 .size(11.0)
                                 .strong()
-                                .color(TEXT_WEAK),
+                                .color(theme::text_weak()),
                             );
                             ui.add_space(4.0);
                             ui.horizontal_top(|ui| {
@@ -1230,16 +1295,18 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                         .strong()
                                         .color(
                                             if name.is_empty() {
-                                                TEXT_WEAK
+                                                theme::text_weak()
                                             } else {
-                                                TEXT_STRONG
+                                                theme::text_strong()
                                             },
                                         ),
                                     );
                                     let mut any = false;
                                     for line in [p.details.trim(), p.state.trim()] {
                                         if !line.is_empty() {
-                                            ui.label(RichText::new(line).size(12.0).color(TEXT));
+                                            ui.label(
+                                                RichText::new(line).size(12.0).color(theme::text()),
+                                            );
                                             any = true;
                                         }
                                     }
@@ -1248,7 +1315,7 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                             RichText::new(s.preview_empty)
                                                 .size(12.0)
                                                 .italics()
-                                                .color(TEXT_WEAK),
+                                                .color(theme::text_weak()),
                                         );
                                     }
                                     if p.show_elapsed {
@@ -1260,7 +1327,7 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                             ))
                                             .size(11.5)
                                             .monospace()
-                                            .color(OK),
+                                            .color(theme::ok()),
                                         );
                                     }
                                 });
@@ -1275,7 +1342,7 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                 ui.add_space(6.0);
                                 for b in buttons {
                                     let btn = egui::Button::new(b.label.trim())
-                                        .fill(Color32::from_rgb(210, 217, 227))
+                                        .fill(theme::card_chip())
                                         .min_size(egui::vec2(ui.available_width(), 26.0));
                                     ui.add(btn).on_hover_text(b.url.trim());
                                 }
@@ -1291,20 +1358,25 @@ fn image_placeholder(ui: &mut egui::Ui, large: &str, small: &str, accent: Color3
     let large = large.trim();
     let small = small.trim();
     if large.is_empty() {
-        painter.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            rect,
+            6.0,
+            Stroke::new(1.0, theme::line()),
+            egui::StrokeKind::Inside,
+        );
     } else {
-        painter.rect_filled(rect, 6.0, Color32::from_rgb(210, 217, 227));
+        painter.rect_filled(rect, 6.0, theme::card_chip());
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
             "IMG",
             FontId::monospace(11.0),
-            TEXT_WEAK,
+            theme::text_weak(),
         );
     }
     if !small.is_empty() {
         let c = rect.right_bottom() - egui::vec2(9.0, 9.0);
-        painter.circle_filled(c, 10.0, Color32::from_rgb(224, 230, 238));
+        painter.circle_filled(c, 10.0, theme::card_inner());
         painter.circle_filled(c, 8.0, accent);
     }
     let tip = [large, small]

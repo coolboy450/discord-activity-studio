@@ -18,7 +18,7 @@ use crate::config_store::ConfigStore;
 use crate::core::{AppCore, AppError};
 use crate::discord::{IpcEvent, IpcEventKind, IpcWorker, MultiClient};
 use crate::i18n::{self, Strings};
-use crate::model::{DEFAULT_ACCENT, DiscordTarget, parse_hex_color};
+use crate::model::{DEFAULT_ACCENT, DiscordTarget, ThemeMode, parse_hex_color};
 use crate::scanner;
 use crate::validation::Issue;
 use tray::{Tray, TrayAction, TrayModel};
@@ -60,7 +60,7 @@ pub struct StudioApp {
     confirm_delete: Option<String>,
     /// Rename buffer: (profile id, text being edited, last validation issue).
     name_edit: Option<(String, String, Option<Issue>)>,
-    applied_accent: Option<[u8; 3]>,
+    applied_accent: Option<([u8; 3], bool)>,
 }
 
 impl StudioApp {
@@ -383,9 +383,11 @@ impl eframe::App for StudioApp {
         }
 
         let accent = accent_rgb(&self.core.config.settings.accent_color);
-        if self.applied_accent != Some(accent) {
+        let dark = self.core.config.settings.theme == ThemeMode::Dark;
+        if self.applied_accent != Some((accent, dark)) {
+            theme::set_dark(dark);
             theme::apply(ctx, theme::accent_color(accent));
-            self.applied_accent = Some(accent);
+            self.applied_accent = Some((accent, dark));
         }
         self.sync_tray();
     }
@@ -399,6 +401,6 @@ impl eframe::App for StudioApp {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        theme::BG.to_normalized_gamma_f32()
+        theme::bg().to_normalized_gamma_f32()
     }
 }

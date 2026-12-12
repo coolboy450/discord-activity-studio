@@ -113,6 +113,9 @@ strings! {
     target_first => "เฉพาะ Discord ตัวแรกที่เจอ", "First Discord found only";
     target_hint => "มีผลตอนกด Apply ครั้งถัดไป ใช้เมื่อเปิด Discord หลายตัว (Stable / PTB / Canary หรือหลายหน้าต่างโปรแกรม)", "Takes effect on the next Apply. For several Discord clients (Stable / PTB / Canary or extra instances).";
     language => "ภาษา", "Language";
+    theme_label => "ธีม", "Theme";
+    theme_light => "สว่าง", "Light";
+    theme_dark => "มืด", "Dark";
     accent => "สีธีม", "Accent colour";
     accounts_title => "บัญชี Discord ที่เจอ", "Discord accounts found";
     accounts_hint => "เปิด Discord หลายบัญชีพร้อมกัน แล้วกด Connect เพื่อให้แอปเห็นแต่ละบัญชี จากนั้นเลือกได้ว่าบัญชีไหนโชว์โปรไฟล์ไหน", "Run several Discord accounts, press Connect so the app can see each one, then choose what each shows.";

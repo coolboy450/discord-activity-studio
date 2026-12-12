@@ -82,6 +82,15 @@ impl ActivityButton {
     }
 }
 
+/// Light or dark interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeMode {
+    #[default]
+    Light,
+    Dark,
+}
+
 /// How one Discord account (one running Discord client) gets its activity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -231,6 +240,7 @@ pub struct Settings {
     pub discord_target: DiscordTarget,
     /// Switch profiles automatically when a matching app starts or stops.
     pub auto_switch: bool,
+    pub theme: ThemeMode,
     pub accounts: Vec<AccountRule>,
     pub language: Language,
     /// Accent colour as `#RRGGBB`.
@@ -260,6 +270,7 @@ impl Default for Settings {
             minimize_to_tray_on_close: true,
             discord_target: DiscordTarget::All,
             auto_switch: false,
+            theme: ThemeMode::Light,
             accounts: Vec::new(),
             language: Language::Thai,
             accent_color: DEFAULT_ACCENT.to_string(),

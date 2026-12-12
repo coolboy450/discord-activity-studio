@@ -3,19 +3,86 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
 
-pub const BG: Color32 = Color32::from_rgb(243, 245, 248);
-pub const PANEL: Color32 = Color32::from_rgb(255, 255, 255);
-pub const PANEL_RAISED: Color32 = Color32::from_rgb(236, 240, 245);
-pub const FIELD: Color32 = Color32::from_rgb(255, 255, 255);
-pub const LINE: Color32 = Color32::from_rgb(210, 217, 227);
-pub const TEXT: Color32 = Color32::from_rgb(38, 48, 62);
-pub const TEXT_STRONG: Color32 = Color32::from_rgb(14, 22, 34);
-pub const TEXT_WEAK: Color32 = Color32::from_rgb(96, 108, 124);
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static DARK: AtomicBool = AtomicBool::new(false);
+
+/// Select the palette used by the colour functions below.
+pub fn set_dark(dark: bool) {
+    DARK.store(dark, Ordering::Relaxed);
+}
+
+pub fn is_dark() -> bool {
+    DARK.load(Ordering::Relaxed)
+}
+
+fn pick(light: [u8; 3], dark: [u8; 3]) -> Color32 {
+    let c = if is_dark() { dark } else { light };
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+pub fn bg() -> Color32 {
+    pick([243, 245, 248], [9, 12, 16])
+}
+pub fn panel() -> Color32 {
+    pick([255, 255, 255], [13, 17, 23])
+}
+pub fn panel_raised() -> Color32 {
+    pick([236, 240, 245], [19, 25, 33])
+}
+pub fn field() -> Color32 {
+    pick([255, 255, 255], [7, 10, 14])
+}
+pub fn line() -> Color32 {
+    pick([210, 217, 227], [31, 41, 52])
+}
+pub fn text() -> Color32 {
+    pick([38, 48, 62], [218, 226, 235])
+}
+pub fn text_strong() -> Color32 {
+    pick([14, 22, 34], [236, 241, 246])
+}
+pub fn text_weak() -> Color32 {
+    pick([96, 108, 124], [145, 158, 173])
+}
 /// Text/icons drawn on top of the accent colour (buttons, logo).
-pub const ON_ACCENT: Color32 = Color32::from_rgb(10, 24, 28);
-pub const OK: Color32 = Color32::from_rgb(22, 150, 72);
-pub const WARN: Color32 = Color32::from_rgb(190, 125, 0);
-pub const ERR: Color32 = Color32::from_rgb(205, 40, 40);
+pub fn on_accent() -> Color32 {
+    Color32::from_rgb(10, 24, 28)
+}
+pub fn ok() -> Color32 {
+    pick([22, 150, 72], [74, 222, 128])
+}
+pub fn warn() -> Color32 {
+    pick([190, 125, 0], [251, 191, 36])
+}
+pub fn err() -> Color32 {
+    pick([205, 40, 40], [248, 113, 113])
+}
+pub fn hover_fill() -> Color32 {
+    pick([226, 231, 239], [26, 34, 44])
+}
+pub fn hint() -> Color32 {
+    pick([150, 160, 174], [70, 80, 92])
+}
+pub fn error_field() -> Color32 {
+    pick([254, 236, 236], [30, 12, 14])
+}
+pub fn shadow() -> Color32 {
+    Color32::from_black_alpha(if is_dark() { 120 } else { 40 })
+}
+/// Preview card colours.
+pub fn card() -> Color32 {
+    pick([236, 240, 245], [17, 21, 27])
+}
+pub fn card_avatar() -> Color32 {
+    pick([196, 205, 217], [44, 54, 66])
+}
+pub fn card_inner() -> Color32 {
+    pick([224, 230, 238], [11, 14, 18])
+}
+pub fn card_chip() -> Color32 {
+    pick([210, 217, 227], [36, 44, 54])
+}
 
 pub fn accent_color(rgb: [u8; 3]) -> Color32 {
     Color32::from_rgb(rgb[0], rgb[1], rgb[2])
@@ -27,38 +94,42 @@ pub fn accent_soft(accent: Color32) -> Color32 {
 }
 
 pub fn apply(ctx: &egui::Context, accent: Color32) {
-    let mut v = Visuals::light();
-    v.panel_fill = PANEL;
-    v.window_fill = PANEL;
-    v.extreme_bg_color = FIELD;
-    v.faint_bg_color = PANEL_RAISED;
-    v.window_stroke = Stroke::new(1.0, LINE);
+    let mut v = if is_dark() {
+        Visuals::dark()
+    } else {
+        Visuals::light()
+    };
+    v.panel_fill = panel();
+    v.window_fill = panel();
+    v.extreme_bg_color = field();
+    v.faint_bg_color = panel_raised();
+    v.window_stroke = Stroke::new(1.0, line());
     v.window_corner_radius = CornerRadius::same(6);
     v.menu_corner_radius = CornerRadius::same(4);
-    v.override_text_color = Some(TEXT);
+    v.override_text_color = Some(text());
     v.hyperlink_color = accent;
     v.selection.bg_fill = accent_soft(accent);
     v.selection.stroke = Stroke::new(1.0, accent);
-    v.text_edit_bg_color = Some(FIELD);
-    v.error_fg_color = ERR;
-    v.warn_fg_color = WARN;
+    v.text_edit_bg_color = Some(field());
+    v.error_fg_color = err();
+    v.warn_fg_color = warn();
 
     let w = &mut v.widgets;
-    w.noninteractive.bg_fill = PANEL;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
-    w.inactive.bg_fill = PANEL_RAISED;
-    w.inactive.weak_bg_fill = PANEL_RAISED;
-    w.inactive.bg_stroke = Stroke::new(1.0, LINE);
-    w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
-    w.hovered.bg_fill = Color32::from_rgb(226, 231, 239);
-    w.hovered.weak_bg_fill = Color32::from_rgb(226, 231, 239);
+    w.noninteractive.bg_fill = panel();
+    w.noninteractive.bg_stroke = Stroke::new(1.0, line());
+    w.noninteractive.fg_stroke = Stroke::new(1.0, text());
+    w.inactive.bg_fill = panel_raised();
+    w.inactive.weak_bg_fill = panel_raised();
+    w.inactive.bg_stroke = Stroke::new(1.0, line());
+    w.inactive.fg_stroke = Stroke::new(1.0, text());
+    w.hovered.bg_fill = hover_fill();
+    w.hovered.weak_bg_fill = hover_fill();
     w.hovered.bg_stroke = Stroke::new(1.0, accent);
-    w.hovered.fg_stroke = Stroke::new(1.0, TEXT_STRONG);
+    w.hovered.fg_stroke = Stroke::new(1.0, text_strong());
     w.active.bg_fill = accent_soft(accent);
     w.active.weak_bg_fill = accent_soft(accent);
     w.active.bg_stroke = Stroke::new(1.0, accent);
-    w.active.fg_stroke = Stroke::new(1.0, TEXT_STRONG);
+    w.active.fg_stroke = Stroke::new(1.0, text_strong());
     w.open = w.hovered;
     for wv in [
         &mut w.noninteractive,
@@ -108,7 +179,7 @@ pub fn section(ui: &mut egui::Ui, title: &str, accent: Color32) {
         ui.label(
             egui::RichText::new(title)
                 .size(12.0)
-                .color(TEXT_WEAK)
+                .color(text_weak())
                 .strong(),
         );
     });

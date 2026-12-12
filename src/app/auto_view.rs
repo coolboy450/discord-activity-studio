@@ -3,7 +3,7 @@
 use eframe::egui::{self, Align2, RichText, TextEdit};
 
 use super::StudioApp;
-use super::theme::{ERR, OK, TEXT_WEAK};
+use super::theme;
 use crate::i18n::Strings;
 use crate::model::{AccountMode, AccountRule, AutoRule};
 
@@ -42,8 +42,16 @@ impl StudioApp {
                         RichText::new(s.auto_enable).strong(),
                     )
                     .changed();
-                ui.label(RichText::new(s.auto_privacy).size(11.0).color(TEXT_WEAK));
-                ui.label(RichText::new(s.auto_hint).size(11.0).color(TEXT_WEAK));
+                ui.label(
+                    RichText::new(s.auto_privacy)
+                        .size(11.0)
+                        .color(theme::text_weak()),
+                );
+                ui.label(
+                    RichText::new(s.auto_hint)
+                        .size(11.0)
+                        .color(theme::text_weak()),
+                );
                 ui.horizontal(|ui| {
                     if ui.button(s.auto_add_rule).clicked() {
                         add_rule = true;
@@ -52,13 +60,13 @@ impl StudioApp {
                         add_pack = true;
                     }
                     if let Some(msg) = &self.auto_status {
-                        ui.label(RichText::new(msg).size(11.0).color(OK));
+                        ui.label(RichText::new(msg).size(11.0).color(theme::ok()));
                     }
                 });
                 ui.separator();
 
                 if self.core.config.auto_rules.is_empty() {
-                    ui.label(RichText::new(s.auto_no_rules).color(TEXT_WEAK));
+                    ui.label(RichText::new(s.auto_no_rules).color(theme::text_weak()));
                 }
                 let count = self.core.config.auto_rules.len();
                 egui::ScrollArea::vertical()
@@ -71,7 +79,11 @@ impl StudioApp {
                             };
                             let rule = &mut self.core.config.auto_rules[i];
                             ui.horizontal(|ui| {
-                                let dot = if active { OK } else { TEXT_WEAK };
+                                let dot = if active {
+                                    theme::ok()
+                                } else {
+                                    theme::text_weak()
+                                };
                                 let (r, resp) = ui.allocate_exact_size(
                                     egui::vec2(10.0, 10.0),
                                     egui::Sense::hover(),
@@ -183,16 +195,23 @@ pub(super) fn accounts_section(
     let mut changed = false;
     let mut forget = None;
     ui.label(RichText::new(s.accounts_title).strong());
-    ui.label(RichText::new(s.accounts_hint).size(11.0).color(TEXT_WEAK));
+    ui.label(
+        RichText::new(s.accounts_hint)
+            .size(11.0)
+            .color(theme::text_weak()),
+    );
     if rules.is_empty() {
-        ui.label(RichText::new(s.accounts_empty).color(TEXT_WEAK));
+        ui.label(RichText::new(s.accounts_empty).color(theme::text_weak()));
     }
     for (i, rule) in rules.iter_mut().enumerate() {
         let is_online = online.contains(&rule.account_id);
         ui.horizontal(|ui| {
             let (r, resp) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-            ui.painter()
-                .circle_filled(r.center(), 4.0, if is_online { OK } else { ERR });
+            ui.painter().circle_filled(
+                r.center(),
+                4.0,
+                if is_online { theme::ok() } else { theme::err() },
+            );
             resp.on_hover_text(if is_online {
                 s.account_online
             } else {
@@ -269,7 +288,7 @@ fn pick_menu(
     changed: &mut bool,
 ) {
     ui.menu_button("▾", |ui| {
-        ui.label(RichText::new(label).size(11.0).color(TEXT_WEAK));
+        ui.label(RichText::new(label).size(11.0).color(theme::text_weak()));
         if running.is_empty() {
             ui.label(RichText::new(empty).size(11.0));
             return;
