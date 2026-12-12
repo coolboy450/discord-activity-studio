@@ -52,6 +52,17 @@ pub enum Language {
     English,
 }
 
+/// Which running Discord clients receive the activity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscordTarget {
+    /// Every Discord client found on this PC (Stable, PTB, Canary, extra instances).
+    #[default]
+    All,
+    /// Only the first client that answers.
+    First,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ActivityButton {
@@ -153,6 +164,7 @@ pub struct Settings {
     /// Apply the last selected profile automatically at startup.
     pub start_with_last_profile: bool,
     pub minimize_to_tray_on_close: bool,
+    pub discord_target: DiscordTarget,
     pub language: Language,
     /// Accent colour as `#RRGGBB`.
     pub accent_color: String,
@@ -179,6 +191,7 @@ impl Default for Settings {
             start_with_windows: false,
             start_with_last_profile: false,
             minimize_to_tray_on_close: true,
+            discord_target: DiscordTarget::All,
             language: Language::Thai,
             accent_color: DEFAULT_ACCENT.to_string(),
             extra: Map::new(),

@@ -24,6 +24,7 @@ The exact path is shown in **Settings → Config file** with an **Open folder** 
     "start_with_windows": false,
     "start_with_last_profile": false,
     "minimize_to_tray_on_close": true,
+    "discord_target": "all",
     "language": "thai",
     "accent_color": "#2DD4BF"
   },
@@ -51,6 +52,7 @@ The exact path is shown in **Settings → Config file** with an **Open folder** 
 | Field | Values / limits |
 |---|---|
 | `application_id` | 17–20 digits (Discord snowflake). Public, not a secret. Empty until set. |
+| `discord_target` | `all` (default): send to every running Discord client; `first`: only the first one found |
 | `language` | `thai`, `english` |
 | `accent_color` | `#RRGGBB` |
 | `activity_type` | `playing`, `listening`, `watching`, `competing` |

@@ -280,30 +280,48 @@ impl<C: Connector> Drop for IpcClient<C> {
     }
 }
 
-/// Finds Discord's IPC endpoint on this machine (`discord-ipc-0` … `discord-ipc-9`).
-#[derive(Debug, Default, Clone, Copy)]
-pub struct SystemConnector;
+/// Number of IPC endpoints Discord may expose (`discord-ipc-0` … `discord-ipc-9`).
+/// Every running Discord client (Stable, PTB, Canary, a second instance…) owns one.
+pub const MAX_PIPES: usize = 10;
+
+impl Connector for Box<dyn Connector> {
+    fn connect(&mut self) -> Result<Box<dyn IpcStream>, IpcError> {
+        (**self).connect()
+    }
+}
+
+/// Connects to exactly one endpoint, `discord-ipc-{index}`.
+#[derive(Debug, Clone, Copy)]
+pub struct PipeConnector {
+    pub index: usize,
+}
+
+impl PipeConnector {
+    pub fn new(index: usize) -> Self {
+        Self { index }
+    }
+}
 
 #[cfg(windows)]
-impl Connector for SystemConnector {
+impl Connector for PipeConnector {
     fn connect(&mut self) -> Result<Box<dyn IpcStream>, IpcError> {
-        for i in 0..10 {
-            let path = format!(r"\\?\pipe\discord-ipc-{i}");
-            match std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(&path)
-            {
-                Ok(f) => return Ok(Box::new(f)),
-                Err(e) => log::debug!("{path}: {e}"),
+        let path = format!(r"\\?\pipe\discord-ipc-{}", self.index);
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+        {
+            Ok(f) => Ok(Box::new(f)),
+            Err(e) => {
+                log::debug!("{path}: {e}");
+                Err(IpcError::DiscordNotRunning)
             }
         }
-        Err(IpcError::DiscordNotRunning)
     }
 }
 
 #[cfg(unix)]
-impl Connector for SystemConnector {
+impl Connector for PipeConnector {
     fn connect(&mut self) -> Result<Box<dyn IpcStream>, IpcError> {
         use std::os::unix::net::UnixStream;
         let mut bases: Vec<std::path::PathBuf> = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
@@ -319,11 +337,9 @@ impl Connector for SystemConnector {
         ];
         for base in &bases {
             for sub in subdirs {
-                for i in 0..10 {
-                    let path = base.join(sub).join(format!("discord-ipc-{i}"));
-                    if let Ok(s) = UnixStream::connect(&path) {
-                        return Ok(Box::new(s));
-                    }
+                let path = base.join(sub).join(format!("discord-ipc-{}", self.index));
+                if let Ok(s) = UnixStream::connect(&path) {
+                    return Ok(Box::new(s));
                 }
             }
         }
@@ -332,8 +348,23 @@ impl Connector for SystemConnector {
 }
 
 #[cfg(not(any(windows, unix)))]
+impl Connector for PipeConnector {
+    fn connect(&mut self) -> Result<Box<dyn IpcStream>, IpcError> {
+        Err(IpcError::DiscordNotRunning)
+    }
+}
+
+/// Connects to the first endpoint that answers (`discord-ipc-0` … `-9`).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemConnector;
+
 impl Connector for SystemConnector {
     fn connect(&mut self) -> Result<Box<dyn IpcStream>, IpcError> {
+        for i in 0..MAX_PIPES {
+            if let Ok(s) = PipeConnector::new(i).connect() {
+                return Ok(s);
+            }
+        }
         Err(IpcError::DiscordNotRunning)
     }
 }

@@ -29,6 +29,14 @@ minutes to appear. You can also enter an `https://` image URL instead of a key.
 Discord → User Settings → **Activity Privacy** → "Share your detected activities with others" must be
 on, otherwise other people will not see the status.
 
+## Several Discord clients at once
+
+Each running Discord client (Stable, PTB, Canary, or a second instance) has its own endpoint
+`discord-ipc-0` … `-9`, and only the client that receives the activity shows it in its own window.
+By default the app sends to **every** Discord it finds, and picks up one started later on the next Apply.
+**Settings → ส่งสถานะไปที่ / Send activity to** can limit it to the first client found.
+Other people see one activity per account either way.
+
 ## Troubleshooting
 
 | Message | Cause / fix |

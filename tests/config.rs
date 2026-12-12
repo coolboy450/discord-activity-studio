@@ -242,3 +242,17 @@ fn save_creates_missing_directory() {
     store.save(&Config::default()).unwrap();
     assert!(store.path().exists());
 }
+
+#[test]
+fn discord_target_defaults_to_all_and_round_trips() {
+    use discord_activity_studio::model::DiscordTarget;
+    // Old v2 files without the field get the default.
+    let out = load_from_str(r#"{"schema_version":2,"settings":{},"profiles":[]}"#);
+    assert_eq!(out.config.settings.discord_target, DiscordTarget::All);
+    let out = load_from_str(
+        r#"{"schema_version":2,"settings":{"discord_target":"first"},"profiles":[]}"#,
+    );
+    assert_eq!(out.config.settings.discord_target, DiscordTarget::First);
+    let v = serde_json::to_value(&out.config).unwrap();
+    assert_eq!(v["settings"]["discord_target"], json!("first"));
+}

@@ -16,6 +16,7 @@ src/
   core.rs            AppCore: autosave debounce + Apply/Clear state machine
   discord/
     ipc.rs           local IPC protocol, PresenceClient trait, IpcClient, SystemConnector
+    multi.rs         MultiClient: one IpcClient per running Discord (all / first only)
     payload.rs       Profile → activity object
     worker.rs        background thread owning the connection; commands in, events out
   autostart.rs       HKCU\…\Run registry value (Windows), Unsupported elsewhere

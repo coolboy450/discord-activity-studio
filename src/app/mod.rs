@@ -5,6 +5,8 @@ pub mod theme;
 pub mod tray;
 mod views;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -13,9 +15,9 @@ use eframe::egui::{self, Color32, ViewportCommand};
 use crate::autostart::{self, Autostart};
 use crate::config_store::ConfigStore;
 use crate::core::{AppCore, AppError};
-use crate::discord::{IpcClient, IpcEvent, IpcEventKind, IpcWorker, SystemConnector};
+use crate::discord::{IpcEvent, IpcEventKind, IpcWorker, MultiClient};
 use crate::i18n::{self, Strings};
-use crate::model::{DEFAULT_ACCENT, parse_hex_color};
+use crate::model::{DEFAULT_ACCENT, DiscordTarget, parse_hex_color};
 use crate::validation::Issue;
 use tray::{Tray, TrayAction, TrayModel};
 
@@ -28,6 +30,7 @@ pub struct StartupOptions {
 pub struct StudioApp {
     core: AppCore,
     ipc_events: Receiver<IpcEvent>,
+    send_to_all: Arc<AtomicBool>,
     autostart: Box<dyn Autostart>,
     /// `None` when the platform has no autostart support.
     autostart_state: Option<bool>,
@@ -53,11 +56,16 @@ impl StudioApp {
         }
 
         let repaint_ctx = ctx.clone();
+        let send_to_all = Arc::new(AtomicBool::new(true));
         let (worker, ipc_events) = IpcWorker::spawn(
-            IpcClient::new(SystemConnector),
+            MultiClient::system(send_to_all.clone()),
             Box::new(move || repaint_ctx.request_repaint()),
         );
         let mut core = AppCore::load(store, Box::new(worker));
+        send_to_all.store(
+            core.config.settings.discord_target == DiscordTarget::All,
+            Ordering::Relaxed,
+        );
 
         let autostart = autostart::system();
         let autostart_state = if autostart.is_supported() {
@@ -103,6 +111,7 @@ impl StudioApp {
         Self {
             core,
             ipc_events,
+            send_to_all,
             autostart,
             autostart_state,
             tray,
@@ -253,6 +262,10 @@ impl eframe::App for StudioApp {
             return;
         }
 
+        self.send_to_all.store(
+            self.core.config.settings.discord_target == DiscordTarget::All,
+            Ordering::Relaxed,
+        );
         self.core.tick(Instant::now());
         if self.core.is_dirty() {
             ctx.request_repaint_after(crate::core::SAVE_DEBOUNCE);

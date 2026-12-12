@@ -12,7 +12,8 @@ use super::theme::{self, ERR, LINE, OK, PANEL, TEXT, TEXT_STRONG, TEXT_WEAK, WAR
 use crate::core::{Connection, SaveState, unix_ms};
 use crate::i18n::{self, Strings};
 use crate::model::{
-    ACCENT_PRESETS, ActivityButton, ActivityType, Language, MAX_BUTTONS, Profile, format_hex_color,
+    ACCENT_PRESETS, ActivityButton, ActivityType, DiscordTarget, Language, MAX_BUTTONS, Profile,
+    format_hex_color,
 };
 use crate::validation::{self, Field, FieldIssue, Severity};
 
@@ -819,6 +820,26 @@ impl StudioApp {
                 if let Some(e) = &self.tray_error {
                     resp.on_disabled_hover_text(format!("{} ({e})", s.tray_unavailable));
                 }
+                ui.separator();
+
+                ui.label(s.discord_target);
+                ui.horizontal(|ui| {
+                    changed |= ui
+                        .selectable_value(
+                            &mut settings.discord_target,
+                            DiscordTarget::All,
+                            s.target_all,
+                        )
+                        .changed();
+                    changed |= ui
+                        .selectable_value(
+                            &mut settings.discord_target,
+                            DiscordTarget::First,
+                            s.target_first,
+                        )
+                        .changed();
+                });
+                ui.label(RichText::new(s.target_hint).size(11.0).color(TEXT_WEAK));
                 ui.separator();
 
                 ui.horizontal(|ui| {

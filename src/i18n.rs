@@ -98,6 +98,10 @@ strings! {
     start_with_windows => "เปิดพร้อม Windows", "Start with Windows";
     start_with_last => "เปิดแอปแล้ว Apply โปรไฟล์ล่าสุดอัตโนมัติ", "Apply the last selected profile on start";
     minimize_to_tray => "กดปิดหน้าต่างแล้วย่อไปที่ system tray", "Minimize to tray when closing the window";
+    discord_target => "ส่งสถานะไปที่", "Send activity to";
+    target_all => "ทุก Discord ที่เปิดอยู่", "Every running Discord";
+    target_first => "เฉพาะ Discord ตัวแรกที่เจอ", "First Discord found only";
+    target_hint => "มีผลตอนกด Apply ครั้งถัดไป ใช้เมื่อเปิด Discord หลายตัว (Stable / PTB / Canary หรือหลายหน้าต่างโปรแกรม)", "Takes effect on the next Apply. For several Discord clients (Stable / PTB / Canary or extra instances).";
     language => "ภาษา", "Language";
     accent => "สีธีม", "Accent colour";
     config_file => "ไฟล์ตั้งค่า", "Config file";
