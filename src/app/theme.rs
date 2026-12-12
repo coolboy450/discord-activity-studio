@@ -8,9 +8,9 @@ pub const PANEL: Color32 = Color32::from_rgb(13, 17, 23);
 pub const PANEL_RAISED: Color32 = Color32::from_rgb(19, 25, 33);
 pub const FIELD: Color32 = Color32::from_rgb(7, 10, 14);
 pub const LINE: Color32 = Color32::from_rgb(31, 41, 52);
-pub const TEXT: Color32 = Color32::from_rgb(205, 214, 224);
+pub const TEXT: Color32 = Color32::from_rgb(218, 226, 235);
 pub const TEXT_STRONG: Color32 = Color32::from_rgb(236, 241, 246);
-pub const TEXT_WEAK: Color32 = Color32::from_rgb(112, 125, 140);
+pub const TEXT_WEAK: Color32 = Color32::from_rgb(145, 158, 173);
 pub const OK: Color32 = Color32::from_rgb(74, 222, 128);
 pub const WARN: Color32 = Color32::from_rgb(251, 191, 36);
 pub const ERR: Color32 = Color32::from_rgb(248, 113, 113);
@@ -65,24 +65,24 @@ pub fn apply(ctx: &egui::Context, accent: Color32) {
         &mut w.active,
         &mut w.open,
     ] {
-        wv.corner_radius = CornerRadius::same(3);
+        wv.corner_radius = CornerRadius::same(5);
     }
 
     ctx.set_visuals(v);
     ctx.global_style_mut(|style| {
-        style.spacing.item_spacing = egui::vec2(6.0, 5.0);
-        style.spacing.button_padding = egui::vec2(9.0, 3.0);
-        style.spacing.interact_size.y = 22.0;
+        style.spacing.item_spacing = egui::vec2(8.0, 7.0);
+        style.spacing.button_padding = egui::vec2(12.0, 5.0);
+        style.spacing.interact_size.y = 28.0;
         style.spacing.window_margin = egui::Margin::same(12);
         style.text_styles = [
             (
                 TextStyle::Small,
-                FontId::new(11.0, FontFamily::Proportional),
+                FontId::new(12.0, FontFamily::Proportional),
             ),
-            (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
+            (TextStyle::Body, FontId::new(14.0, FontFamily::Proportional)),
             (
                 TextStyle::Button,
-                FontId::new(13.0, FontFamily::Proportional),
+                FontId::new(14.0, FontFamily::Proportional),
             ),
             (
                 TextStyle::Heading,
@@ -90,7 +90,7 @@ pub fn apply(ctx: &egui::Context, accent: Color32) {
             ),
             (
                 TextStyle::Monospace,
-                FontId::new(12.0, FontFamily::Monospace),
+                FontId::new(13.0, FontFamily::Monospace),
             ),
         ]
         .into();
@@ -105,7 +105,7 @@ pub fn section(ui: &mut egui::Ui, title: &str, accent: Color32) {
         ui.painter().rect_filled(rect, 1.0, accent);
         ui.label(
             egui::RichText::new(title)
-                .size(11.0)
+                .size(12.0)
                 .color(TEXT_WEAK)
                 .strong(),
         );

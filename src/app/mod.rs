@@ -4,7 +4,7 @@ mod auto_view;
 mod fonts;
 pub mod theme;
 pub mod tray;
-mod views;
+pub(crate) mod views;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +22,13 @@ use crate::model::{DEFAULT_ACCENT, DiscordTarget, parse_hex_color};
 use crate::scanner;
 use crate::validation::Issue;
 use tray::{Tray, TrayAction, TrayModel};
+
+/// A short-lived message shown in the bottom-right corner.
+pub struct Toast {
+    pub text: String,
+    pub error: bool,
+    pub until: Instant,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct StartupOptions {
@@ -43,6 +50,10 @@ pub struct StudioApp {
     exit_cleanup_done: bool,
     show_settings: bool,
     show_auto: bool,
+    editor_tab: views::EditorTab,
+    profile_filter: String,
+    toasts: Vec<Toast>,
+    seen_error: Option<AppError>,
     auto_status: Option<String>,
     scan_enabled: Arc<AtomicBool>,
     scan_events: Receiver<Vec<String>>,
@@ -133,6 +144,10 @@ impl StudioApp {
             exit_cleanup_done: false,
             show_settings: false,
             show_auto: false,
+            editor_tab: views::EditorTab::default(),
+            profile_filter: String::new(),
+            toasts: Vec::new(),
+            seen_error: None,
             auto_status: None,
             scan_enabled,
             scan_events,
@@ -148,6 +163,58 @@ impl StudioApp {
 
     fn accent(&self) -> Color32 {
         theme::accent_color(accent_rgb(&self.core.config.settings.accent_color))
+    }
+
+    fn push_toast(&mut self, text: String, error: bool) {
+        let secs = if error { 7 } else { 3 };
+        self.toasts.push(Toast {
+            text,
+            error,
+            until: Instant::now() + Duration::from_secs(secs),
+        });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+    }
+
+    fn profile_name(&self, id: &str) -> String {
+        self.core
+            .config
+            .profile(id)
+            .map_or_else(|| "?".to_string(), |p| p.name.clone())
+    }
+
+    fn toast_for_event(&mut self, kind: &IpcEventKind) {
+        let s = self.s();
+        match kind {
+            IpcEventKind::Applied { profile_id } => {
+                let name = self.profile_name(profile_id);
+                self.push_toast(s.toast_applied.replace("{name}", &name), false);
+            }
+            IpcEventKind::Cleared => self.push_toast(s.toast_cleared.to_string(), false),
+            IpcEventKind::Failed { op, error } => {
+                let text = format!(
+                    "{}: {}",
+                    i18n::op_name(s, *op),
+                    i18n::ipc_error_text(s, error)
+                );
+                self.push_toast(text, true);
+            }
+            _ => {}
+        }
+    }
+
+    fn toast_for_auto(&mut self, action: &crate::autorules::AutoAction) {
+        use crate::autorules::AutoAction;
+        let s = self.s();
+        match action {
+            AutoAction::Apply { profile_id, .. } => {
+                let name = self.profile_name(profile_id);
+                self.push_toast(s.toast_auto.replace("{name}", &name), false);
+            }
+            AutoAction::Restore => self.push_toast(s.toast_auto_back.to_string(), false),
+            AutoAction::Nothing => {}
+        }
     }
 
     fn set_window_visible(&mut self, ctx: &egui::Context, visible: bool) {
@@ -259,6 +326,7 @@ pub fn accent_rgb(hex: &str) -> [u8; 3] {
 impl eframe::App for StudioApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(ev) = self.ipc_events.try_recv() {
+            self.toast_for_event(&ev.kind);
             self.core.handle_event(ev);
         }
         self.scan_enabled
@@ -268,7 +336,8 @@ impl eframe::App for StudioApp {
             latest_scan = Some(names);
         }
         if let Some(names) = latest_scan {
-            self.core.handle_scan(names);
+            let action = self.core.handle_scan(names);
+            self.toast_for_auto(&action);
         }
         self.handle_tray(ctx);
 
@@ -291,7 +360,24 @@ impl eframe::App for StudioApp {
             self.core.config.settings.discord_target == DiscordTarget::All,
             Ordering::Relaxed,
         );
+        // Blocked actions, save and autostart errors also pop up (IPC errors already did).
+        match self.core.last_error.clone() {
+            Some(e) if !matches!(e, AppError::Ipc { .. }) => {
+                if self.seen_error.as_ref() != Some(&e) {
+                    let text = i18n::app_error_text(self.s(), &e);
+                    self.push_toast(text, true);
+                    self.seen_error = Some(e);
+                }
+            }
+            Some(_) => {}
+            None => self.seen_error = None,
+        }
         self.core.tick(Instant::now());
+        let now = Instant::now();
+        self.toasts.retain(|t| t.until > now);
+        if !self.toasts.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
         if self.core.is_dirty() {
             ctx.request_repaint_after(crate::core::SAVE_DEBOUNCE);
         }

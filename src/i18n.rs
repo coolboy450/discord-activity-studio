@@ -34,6 +34,16 @@ strings! {
     move_up => "เลื่อนขึ้น", "Move up";
     move_down => "เลื่อนลง", "Move down";
 
+    tab_general => "ทั่วไป", "General";
+    tab_images => "รูปภาพ", "Images";
+    tab_more => "เวลาและปุ่ม", "Time & buttons";
+    search_profiles => "ค้นหาโปรไฟล์", "Search profiles";
+    no_search_results => "ไม่พบโปรไฟล์ที่ตรงกับคำค้น", "No profile matches your search";
+    toast_applied => "กำลังแสดง: {name}", "Now showing: {name}";
+    toast_cleared => "เอา Activity ออกแล้ว", "Activity cleared";
+    toast_auto => "สลับอัตโนมัติ → {name}", "Auto-switched → {name}";
+    toast_auto_back => "แอปปิดแล้ว กลับไปโปรไฟล์ก่อนหน้า", "App closed, back to the previous profile";
+    toast_saved_failed => "บันทึกไม่สำเร็จ", "Could not save";
     section_activity => "กิจกรรม", "ACTIVITY";
     section_images => "รูปภาพ", "IMAGES";
     section_time => "เวลา", "TIME";

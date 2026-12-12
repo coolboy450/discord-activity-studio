@@ -80,6 +80,56 @@ fn text_field(
     changed
 }
 
+/// Which editor tab is showing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum EditorTab {
+    #[default]
+    General,
+    Images,
+    TimeButtons,
+}
+
+/// Underlined tab strip; a red dot marks a tab that holds an error.
+fn tab_bar(
+    ui: &mut egui::Ui,
+    accent: Color32,
+    tabs: &[(EditorTab, &str, bool)],
+    current: &mut EditorTab,
+) {
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (tab, label, error) in tabs {
+            let selected = *current == *tab;
+            let color = if selected { TEXT_STRONG } else { TEXT_WEAK };
+            let resp = ui.add(
+                egui::Button::new(RichText::new(*label).size(14.0).strong().color(color))
+                    .frame(false)
+                    .min_size(egui::vec2(88.0, 30.0)),
+            );
+            if selected {
+                let r = resp.rect;
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_max(
+                        egui::pos2(r.left() + 6.0, r.bottom() - 2.0),
+                        egui::pos2(r.right() - 6.0, r.bottom()),
+                    ),
+                    1.0,
+                    accent,
+                );
+            }
+            if *error {
+                ui.painter()
+                    .circle_filled(resp.rect.right_top() + egui::vec2(-8.0, 8.0), 3.5, ERR);
+            }
+            if resp.clicked() {
+                *current = *tab;
+            }
+        }
+    });
+    ui.separator();
+}
+
 fn find(issues: &[FieldIssue], f: Field) -> Option<&FieldIssue> {
     issues.iter().find(|i| i.field == f)
 }
@@ -134,6 +184,7 @@ impl StudioApp {
             .show(ui, |ui| self.editor(ui));
 
         self.settings_window(&ctx);
+        self.toast_layer(&ctx);
         self.auto_window(&ctx);
         self.delete_modal(&ctx);
 
@@ -144,6 +195,53 @@ impl StudioApp {
             .is_some_and(|l| l.snapshot.show_elapsed)
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
+    }
+
+    /// Bottom-right popups. Click one to dismiss it.
+    fn toast_layer(&mut self, ctx: &egui::Context) {
+        if self.toasts.is_empty() {
+            return;
+        }
+        let mut dismiss = None;
+        egui::Area::new(egui::Id::unique("toasts"))
+            .anchor(Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -40.0))
+            .order(egui::Order::Tooltip)
+            .show(ctx, |ui| {
+                ui.set_max_width(360.0);
+                for (i, t) in self.toasts.iter().enumerate().rev() {
+                    let color = if t.error { ERR } else { OK };
+                    let resp = egui::Frame::new()
+                        .fill(theme::PANEL_RAISED)
+                        .stroke(Stroke::new(1.0, color))
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::symmetric(14, 10))
+                        .shadow(egui::Shadow {
+                            offset: [0, 4],
+                            blur: 14,
+                            spread: 0,
+                            color: Color32::from_black_alpha(120),
+                        })
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(if t.error { "⚠" } else { "✓" })
+                                        .color(color)
+                                        .strong(),
+                                );
+                                ui.label(RichText::new(&t.text).color(TEXT_STRONG).size(14.0));
+                            });
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if resp.clicked() {
+                        dismiss = Some(i);
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+        if let Some(i) = dismiss {
+            self.toasts.remove(i);
         }
     }
 
@@ -348,7 +446,13 @@ impl StudioApp {
                 }
             });
         });
-        ui.separator();
+        ui.add(
+            TextEdit::singleline(&mut self.profile_filter)
+                .hint_text(s.search_profiles)
+                .desired_width(f32::INFINITY)
+                .margin(Margin::symmetric(8, 5)),
+        );
+        ui.add_space(4.0);
 
         if self.core.config.profiles.is_empty() {
             ui.add_space(24.0);
@@ -376,11 +480,20 @@ impl StudioApp {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
+                let needle = self.profile_filter.trim().to_lowercase();
+                let mut shown = 0;
                 for p in &self.core.config.profiles {
+                    if !needle.is_empty()
+                        && !p.name.to_lowercase().contains(&needle)
+                        && !p.details.to_lowercase().contains(&needle)
+                    {
+                        continue;
+                    }
+                    shown += 1;
                     let selected =
                         self.core.config.selected_profile_id.as_deref() == Some(p.id.as_str());
                     let (rect, resp) = ui.allocate_exact_size(
-                        egui::vec2(ui.available_width(), 40.0),
+                        egui::vec2(ui.available_width(), 46.0),
                         Sense::click(),
                     );
                     let painter = ui.painter_at(rect);
@@ -406,7 +519,7 @@ impl StudioApp {
                         rect.left_top() + egui::vec2(12.0, 7.0),
                         Align2::LEFT_TOP,
                         &p.name,
-                        FontId::proportional(13.0),
+                        FontId::proportional(14.5),
                         name_color,
                     );
                     let secondary = format!(
@@ -419,10 +532,10 @@ impl StudioApp {
                         }
                     );
                     tp.text(
-                        rect.left_top() + egui::vec2(12.0, 23.0),
+                        rect.left_top() + egui::vec2(12.0, 26.0),
                         Align2::LEFT_TOP,
                         secondary,
-                        FontId::proportional(11.0),
+                        FontId::proportional(12.0),
                         TEXT_WEAK,
                     );
                     let badge = if live_id.as_deref() == Some(p.id.as_str()) {
@@ -445,6 +558,10 @@ impl StudioApp {
                         clicked = Some(p.id.clone());
                     }
                     resp.on_hover_text(&p.name);
+                }
+                if shown == 0 {
+                    ui.add_space(12.0);
+                    ui.label(RichText::new(s.no_search_results).color(TEXT_WEAK));
                 }
             });
         if let Some(id) = clicked {
@@ -540,6 +657,43 @@ impl StudioApp {
         };
         let mut changed = false;
         let issues = validation::validate_profile(profile);
+        let has_error = |fields: &dyn Fn(&Field) -> bool| {
+            issues
+                .iter()
+                .any(|i| i.severity() == Severity::Error && fields(&i.field))
+        };
+        let tabs = [
+            (
+                EditorTab::General,
+                s.tab_general,
+                has_error(&|f| matches!(f, Field::ActivityName | Field::Details | Field::State)),
+            ),
+            (
+                EditorTab::Images,
+                s.tab_images,
+                has_error(&|f| {
+                    matches!(
+                        f,
+                        Field::LargeImageKey
+                            | Field::LargeImageText
+                            | Field::SmallImageKey
+                            | Field::SmallImageText
+                    )
+                }),
+            ),
+            (
+                EditorTab::TimeButtons,
+                s.tab_more,
+                has_error(&|f| {
+                    matches!(
+                        f,
+                        Field::Buttons | Field::ButtonLabel(_) | Field::ButtonUrl(_)
+                    )
+                }),
+            ),
+        ];
+        tab_bar(ui, accent, &tabs, &mut self.editor_tab);
+        let tab = self.editor_tab;
         // Leave room for the scroll bar; cap line length for readability.
         let content_width = (ui.available_width() - 14.0).clamp(320.0, 760.0);
 
@@ -547,160 +701,164 @@ impl StudioApp {
             .auto_shrink(false)
             .show(ui, |ui| {
                 ui.set_width(content_width);
-                changed |= ui.checkbox(&mut profile.enabled, s.enabled).changed();
+                if tab == EditorTab::General {
+                    changed |= ui.checkbox(&mut profile.enabled, s.enabled).changed();
 
-                theme::section(ui, s.section_activity, accent);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(s.activity_type).size(12.0).color(TEXT_WEAK));
-                    egui::ComboBox::from_id_salt("activity_type")
-                        .selected_text(i18n::activity_type_name(s, profile.activity_type))
-                        .width(200.0)
-                        .show_ui(ui, |ui| {
-                            for t in ActivityType::ALL {
-                                changed |= ui
-                                    .selectable_value(
-                                        &mut profile.activity_type,
-                                        t,
-                                        i18n::activity_type_name(s, t),
-                                    )
-                                    .changed();
-                            }
-                        });
-                });
-                changed |= text_field(
-                    ui,
-                    s,
-                    s.activity_name,
-                    &mut profile.activity_name,
-                    validation::TEXT_MAX,
-                    s.activity_name_hint,
-                    find(&issues, Field::ActivityName),
-                );
-                changed |= text_field(
-                    ui,
-                    s,
-                    s.details,
-                    &mut profile.details,
-                    validation::TEXT_MAX,
-                    "",
-                    find(&issues, Field::Details),
-                );
-                changed |= text_field(
-                    ui,
-                    s,
-                    s.state,
-                    &mut profile.state,
-                    validation::TEXT_MAX,
-                    "",
-                    find(&issues, Field::State),
-                );
-
-                theme::section(ui, s.section_images, accent);
-                ui.label(RichText::new(s.images_hint).size(11.0).color(TEXT_WEAK));
-                ui.columns(2, |cols| {
+                    theme::section(ui, s.section_activity, accent);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(s.activity_type).size(12.0).color(TEXT_WEAK));
+                        egui::ComboBox::from_id_salt("activity_type")
+                            .selected_text(i18n::activity_type_name(s, profile.activity_type))
+                            .width(200.0)
+                            .show_ui(ui, |ui| {
+                                for t in ActivityType::ALL {
+                                    changed |= ui
+                                        .selectable_value(
+                                            &mut profile.activity_type,
+                                            t,
+                                            i18n::activity_type_name(s, t),
+                                        )
+                                        .changed();
+                                }
+                            });
+                    });
                     changed |= text_field(
-                        &mut cols[0],
+                        ui,
                         s,
-                        s.large_image_key,
-                        &mut profile.large_image_key,
-                        validation::IMAGE_KEY_MAX,
-                        "large_logo",
-                        find(&issues, Field::LargeImageKey),
+                        s.activity_name,
+                        &mut profile.activity_name,
+                        validation::TEXT_MAX,
+                        s.activity_name_hint,
+                        find(&issues, Field::ActivityName),
                     );
                     changed |= text_field(
-                        &mut cols[0],
+                        ui,
                         s,
-                        s.large_image_text,
-                        &mut profile.large_image_text,
+                        s.details,
+                        &mut profile.details,
                         validation::TEXT_MAX,
                         "",
-                        find(&issues, Field::LargeImageText),
+                        find(&issues, Field::Details),
                     );
                     changed |= text_field(
-                        &mut cols[1],
+                        ui,
                         s,
-                        s.small_image_key,
-                        &mut profile.small_image_key,
-                        validation::IMAGE_KEY_MAX,
-                        "small_icon",
-                        find(&issues, Field::SmallImageKey),
-                    );
-                    changed |= text_field(
-                        &mut cols[1],
-                        s,
-                        s.small_image_text,
-                        &mut profile.small_image_text,
+                        s.state,
+                        &mut profile.state,
                         validation::TEXT_MAX,
                         "",
-                        find(&issues, Field::SmallImageText),
+                        find(&issues, Field::State),
                     );
-                });
+                }
+                if tab == EditorTab::Images {
+                    theme::section(ui, s.section_images, accent);
+                    ui.label(RichText::new(s.images_hint).size(11.0).color(TEXT_WEAK));
+                    ui.columns(2, |cols| {
+                        changed |= text_field(
+                            &mut cols[0],
+                            s,
+                            s.large_image_key,
+                            &mut profile.large_image_key,
+                            validation::IMAGE_KEY_MAX,
+                            "large_logo",
+                            find(&issues, Field::LargeImageKey),
+                        );
+                        changed |= text_field(
+                            &mut cols[0],
+                            s,
+                            s.large_image_text,
+                            &mut profile.large_image_text,
+                            validation::TEXT_MAX,
+                            "",
+                            find(&issues, Field::LargeImageText),
+                        );
+                        changed |= text_field(
+                            &mut cols[1],
+                            s,
+                            s.small_image_key,
+                            &mut profile.small_image_key,
+                            validation::IMAGE_KEY_MAX,
+                            "small_icon",
+                            find(&issues, Field::SmallImageKey),
+                        );
+                        changed |= text_field(
+                            &mut cols[1],
+                            s,
+                            s.small_image_text,
+                            &mut profile.small_image_text,
+                            validation::TEXT_MAX,
+                            "",
+                            find(&issues, Field::SmallImageText),
+                        );
+                    });
+                }
+                if tab == EditorTab::TimeButtons {
+                    theme::section(ui, s.section_time, accent);
+                    changed |= ui
+                        .checkbox(&mut profile.show_elapsed, s.show_elapsed)
+                        .changed();
 
-                theme::section(ui, s.section_time, accent);
-                changed |= ui
-                    .checkbox(&mut profile.show_elapsed, s.show_elapsed)
-                    .changed();
-
-                theme::section(ui, s.section_buttons, accent);
-                ui.label(RichText::new(s.buttons_hint).size(11.0).color(TEXT_WEAK));
-                let mut remove = None;
-                for (i, b) in profile.buttons.iter_mut().enumerate() {
-                    egui::Frame::new()
-                        .stroke(Stroke::new(1.0, LINE))
-                        .corner_radius(CornerRadius::same(4))
-                        .inner_margin(Margin::same(8))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(format!("#{}", i + 1))
-                                        .monospace()
-                                        .color(accent),
-                                );
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if ui.small_button(s.remove).clicked() {
-                                        remove = Some(i);
-                                    }
+                    theme::section(ui, s.section_buttons, accent);
+                    ui.label(RichText::new(s.buttons_hint).size(11.0).color(TEXT_WEAK));
+                    let mut remove = None;
+                    for (i, b) in profile.buttons.iter_mut().enumerate() {
+                        egui::Frame::new()
+                            .stroke(Stroke::new(1.0, LINE))
+                            .corner_radius(CornerRadius::same(4))
+                            .inner_margin(Margin::same(8))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(format!("#{}", i + 1))
+                                            .monospace()
+                                            .color(accent),
+                                    );
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if ui.small_button(s.remove).clicked() {
+                                            remove = Some(i);
+                                        }
+                                    });
+                                });
+                                ui.columns(2, |cols| {
+                                    changed |= text_field(
+                                        &mut cols[0],
+                                        s,
+                                        s.button_label,
+                                        &mut b.label,
+                                        validation::BUTTON_LABEL_MAX,
+                                        "",
+                                        find(&issues, Field::ButtonLabel(i)),
+                                    );
+                                    changed |= text_field(
+                                        &mut cols[1],
+                                        s,
+                                        s.button_url,
+                                        &mut b.url,
+                                        validation::BUTTON_URL_MAX,
+                                        "https://example.com",
+                                        find(&issues, Field::ButtonUrl(i)),
+                                    );
                                 });
                             });
-                            ui.columns(2, |cols| {
-                                changed |= text_field(
-                                    &mut cols[0],
-                                    s,
-                                    s.button_label,
-                                    &mut b.label,
-                                    validation::BUTTON_LABEL_MAX,
-                                    "",
-                                    find(&issues, Field::ButtonLabel(i)),
-                                );
-                                changed |= text_field(
-                                    &mut cols[1],
-                                    s,
-                                    s.button_url,
-                                    &mut b.url,
-                                    validation::BUTTON_URL_MAX,
-                                    "https://example.com",
-                                    find(&issues, Field::ButtonUrl(i)),
-                                );
-                            });
-                        });
-                    ui.add_space(4.0);
-                }
-                if let Some(i) = remove {
-                    profile.buttons.remove(i);
-                    changed = true;
-                }
-                let full = profile.buttons.len() >= MAX_BUTTONS;
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(!full, egui::Button::new(s.add_button))
-                        .clicked()
-                    {
-                        changed |= profile.add_button(ActivityButton::new("", "https://"));
+                        ui.add_space(4.0);
                     }
-                    if full {
-                        ui.label(RichText::new(s.buttons_max).size(11.0).color(TEXT_WEAK));
+                    if let Some(i) = remove {
+                        profile.buttons.remove(i);
+                        changed = true;
                     }
-                });
+                    let full = profile.buttons.len() >= MAX_BUTTONS;
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(!full, egui::Button::new(s.add_button))
+                            .clicked()
+                        {
+                            changed |= profile.add_button(ActivityButton::new("", "https://"));
+                        }
+                        if full {
+                            ui.label(RichText::new(s.buttons_max).size(11.0).color(TEXT_WEAK));
+                        }
+                    });
+                }
                 ui.add_space(16.0);
             });
 
