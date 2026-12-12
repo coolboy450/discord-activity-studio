@@ -134,7 +134,13 @@ impl ClientInfo {
 
     pub fn label(&self) -> String {
         match &self.account {
-            Some(a) => a.display_name().to_string(),
+            // Two accounts can share a display name, so add the unique @username.
+            Some(a) => match a.global_name.as_deref() {
+                Some(g) if !g.trim().is_empty() && g != a.username && !a.username.is_empty() => {
+                    format!("{g} (@{})", a.username)
+                }
+                _ => a.display_name().to_string(),
+            },
             None => format!("Discord #{}", self.pipe),
         }
     }

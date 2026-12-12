@@ -379,3 +379,22 @@ fn auto_switch_off_does_nothing_and_keeps_names_in_memory_only() {
     let json = serde_json::to_string(&core.config).unwrap();
     assert!(!json.contains("explorer"));
 }
+
+#[test]
+fn label_includes_username_when_display_name_differs() {
+    let c = client_with_global("222", "xcvryn_official", Some("xcvryn"));
+    assert_eq!(c.label(), "xcvryn (@xcvryn_official)");
+    let same = client_with_global("1", "alice", Some("alice"));
+    assert_eq!(same.label(), "alice");
+}
+
+fn client_with_global(id: &str, user: &str, global: Option<&str>) -> ClientInfo {
+    ClientInfo {
+        pipe: 0,
+        account: Some(AccountInfo {
+            id: id.into(),
+            username: user.into(),
+            global_name: global.map(str::to_string),
+        }),
+    }
+}
