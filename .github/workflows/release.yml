@@ -1,0 +1,36 @@
+name: Release
+
+# Run by hand: Actions -> Release -> Run workflow.
+# Builds the Windows exe from the version in Cargo.toml and publishes it as
+# release v<version> (the in-app updater downloads this .exe).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Windows cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64
+          rustup target add x86_64-pc-windows-gnu
+      - name: Read version
+        id: ver
+        run: echo "v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - name: Test
+        run: cargo test
+      - name: Build
+        run: cargo build --release --target x86_64-pc-windows-gnu
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.ver.outputs.v }}" \
+            target/x86_64-pc-windows-gnu/release/discord-activity-studio.exe \
+            --title "v${{ steps.ver.outputs.v }}" \
+            --notes "Windows build of v${{ steps.ver.outputs.v }}."
