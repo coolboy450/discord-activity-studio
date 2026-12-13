@@ -132,3 +132,18 @@ timestamp เปิด/ปิด, ปุ่มสูงสุด 2, การเ
 MIT ดู [LICENSE](LICENSE) และรายการซอฟต์แวร์บุคคลที่สามใน [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 Discord เป็นเครื่องหมายการค้าของ Discord Inc. โปรเจกต์นี้ไม่มีส่วนเกี่ยวข้องหรือได้รับการรับรองจาก Discord Inc.
+
+## Now playing (Spotify and other players)
+
+Tick **Use the song playing now** on a profile (the "Listening to Spotify" preset does this for you) and use these
+placeholders in details/state/tooltips/image key: `{title}`, `{artist}`, `{album}`, `{cover}`, `{lyric}`.
+The song is read **locally** from Windows' media controls (SMTC) — no Spotify login, no token. Discord then shows a
+progress bar. Updates are throttled to once every 6 s (Discord rate limit).
+
+Two **opt-in** online lookups (both off by default, switch them in the ♪ window):
+
+- album cover: sends `artist + title` to `itunes.apple.com`
+- synced lyrics: sends `artist, title, album, length` to `lrclib.net`
+
+Nothing else leaves your PC. Lyrics can be read in the ♪ window; `{lyric}` puts the current line on your card.
+Reading songs only works on Windows.

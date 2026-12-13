@@ -195,6 +195,7 @@ impl StudioApp {
             .show(ui, |ui| self.editor(ui));
 
         self.settings_window(&ctx);
+        self.music_window(&ctx);
         self.toast_layer(&ctx);
         self.auto_window(&ctx);
         self.delete_modal(&ctx);
@@ -348,6 +349,14 @@ impl StudioApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button(format!("⚙ {}", s.settings)).clicked() {
                     self.show_settings = !self.show_settings;
+                }
+                let music_label = if self.core.live_uses_media() {
+                    RichText::new(s.music_button).color(theme::ok())
+                } else {
+                    RichText::new(s.music_button)
+                };
+                if ui.button(music_label).clicked() {
+                    self.show_music = !self.show_music;
                 }
                 let auto_label = if self.core.config.settings.auto_switch {
                     RichText::new(s.auto_button).color(theme::ok())
@@ -733,6 +742,16 @@ impl StudioApp {
                 ui.set_width(content_width);
                 if tab == EditorTab::General {
                     changed |= ui.checkbox(&mut profile.enabled, s.enabled).changed();
+                    changed |= ui
+                        .checkbox(&mut profile.use_now_playing, s.use_now_playing)
+                        .changed();
+                    if profile.use_now_playing {
+                        ui.label(
+                            RichText::new(s.now_playing_hint)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                    }
 
                     theme::section(ui, s.section_activity, accent);
                     ui.horizontal(|ui| {
@@ -947,7 +966,8 @@ impl StudioApp {
             Some(l) if l.profile_id == p.id => unix_ms(SystemTime::now()) - l.started_at_ms,
             _ => 0,
         };
-        preview_card(ui, s, p, accent, elapsed_ms);
+        let shown = self.preview_profile(p);
+        preview_card(ui, s, &shown, accent, elapsed_ms);
 
         ui.add_space(10.0);
         let issues = validation::blocking_issues(p);
@@ -958,6 +978,39 @@ impl StudioApp {
                     .color(theme::err()),
             );
         }
+    }
+
+    /// The profile as Discord would show it: song placeholders filled (or sample text).
+    fn preview_profile(&self, p: &Profile) -> Profile {
+        if !p.use_now_playing {
+            return p.clone();
+        }
+        let s = self.s();
+        let mut view = self.core.media_view();
+        if view.now.is_none() {
+            view.now = Some(crate::media::NowPlaying {
+                title: s.music_sample_title.into(),
+                artist: s.music_sample_artist.into(),
+                album: String::new(),
+                playing: true,
+                position_ms: 0,
+                duration_ms: 0,
+                taken_at_ms: 0,
+            });
+        }
+        let fill = |t: &str, max| crate::media::substitute(t, &view, max);
+        let mut out = p.clone();
+        out.details = fill(&p.details, 128);
+        out.state = fill(&p.state, 128);
+        out.activity_name = fill(&p.activity_name, 128);
+        out.large_image_text = fill(&p.large_image_text, 128);
+        out.small_image_text = fill(&p.small_image_text, 128);
+        out.large_image_key = if p.large_image_key.contains("{cover}") {
+            "cover".into()
+        } else {
+            p.large_image_key.clone()
+        };
+        out
     }
 
     // --------------------------------------------------------------- settings

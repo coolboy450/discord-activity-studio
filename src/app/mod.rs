@@ -54,6 +54,12 @@ pub struct StudioApp {
     profile_filter: String,
     toasts: Vec<Toast>,
     seen_error: Option<AppError>,
+    show_music: bool,
+    media_enabled: Arc<AtomicBool>,
+    media_filter: Arc<std::sync::Mutex<String>>,
+    media_events: Receiver<Option<crate::media::NowPlaying>>,
+    lookup_tx: std::sync::mpsc::Sender<crate::lookup::LookupRequest>,
+    lookup_results: Receiver<crate::lookup::LookupResult>,
     auto_status: Option<String>,
     scan_enabled: Arc<AtomicBool>,
     scan_events: Receiver<Vec<String>>,
@@ -84,6 +90,17 @@ impl StudioApp {
             scan_enabled.clone(),
             Box::new(move || scan_ctx.request_repaint()),
         );
+        let media_enabled = Arc::new(AtomicBool::new(false));
+        let media_filter = Arc::new(std::sync::Mutex::new(String::new()));
+        let media_ctx = ctx.clone();
+        let media_events = crate::media::spawn(
+            media_enabled.clone(),
+            media_filter.clone(),
+            Box::new(move || media_ctx.request_repaint()),
+        );
+        let lookup_ctx = ctx.clone();
+        let (lookup_tx, lookup_results) =
+            crate::lookup::spawn(Box::new(move || lookup_ctx.request_repaint()));
         let mut core = AppCore::load(store, Box::new(worker));
         send_to_all.store(
             core.config.settings.discord_target == DiscordTarget::All,
@@ -148,6 +165,12 @@ impl StudioApp {
             profile_filter: String::new(),
             toasts: Vec::new(),
             seen_error: None,
+            show_music: false,
+            media_enabled,
+            media_filter,
+            media_events,
+            lookup_tx,
+            lookup_results,
             auto_status: None,
             scan_enabled,
             scan_events,
@@ -174,6 +197,41 @@ impl StudioApp {
         });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
+        }
+    }
+
+    /// Feed song and lookup results into the core and keep the reader's switches current.
+    fn pump_media(&mut self, ctx: &egui::Context) {
+        let s = &self.core.config.settings;
+        let wanted = self.show_music
+            || self.core.live_uses_media()
+            || self
+                .core
+                .config
+                .selected_profile()
+                .is_some_and(|p| p.use_now_playing);
+        self.media_enabled.store(wanted, Ordering::Relaxed);
+        if let Ok(mut f) = self.media_filter.lock()
+            && *f != s.media_app_filter
+        {
+            f.clone_from(&s.media_app_filter);
+        }
+        let mut latest = None;
+        while let Ok(np) = self.media_events.try_recv() {
+            latest = Some(np);
+        }
+        if let Some(np) = latest {
+            self.core.handle_now_playing(np);
+        }
+        for req in std::mem::take(&mut self.core.media.outbox) {
+            let _ = self.lookup_tx.send(req);
+        }
+        while let Ok(r) = self.lookup_results.try_recv() {
+            self.core.handle_lookup(r);
+        }
+        self.core.tick_media();
+        if wanted && self.core.media.now.as_ref().is_some_and(|n| n.playing) {
+            ctx.request_repaint_after(Duration::from_secs(1));
         }
     }
 
@@ -339,6 +397,7 @@ impl eframe::App for StudioApp {
             let action = self.core.handle_scan(names);
             self.toast_for_auto(&action);
         }
+        self.pump_media(ctx);
         self.handle_tray(ctx);
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {

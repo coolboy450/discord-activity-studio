@@ -309,3 +309,164 @@ fn pick_menu(
             });
     });
 }
+
+impl StudioApp {
+    /// "Now playing" window: current song, progress, synced lyrics and the lookup switches.
+    pub(super) fn music_window(&mut self, ctx: &egui::Context) {
+        if !self.show_music {
+            return;
+        }
+        let s = self.s();
+        let mut open = true;
+        let mut settings_changed = false;
+        let now_ms = crate::media::now_unix_ms();
+        let view = self.core.media_view();
+        egui::Window::new(s.music_title)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(460.0)
+            .default_height(520.0)
+            .anchor(Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                if !crate::media::is_supported() {
+                    ui.label(RichText::new(s.music_unsupported).color(theme::warn()));
+                }
+                match &self.core.media.now {
+                    None => {
+                        ui.label(RichText::new(s.music_none).color(theme::text_weak()));
+                    }
+                    Some(n) => {
+                        ui.label(
+                            RichText::new(&n.title)
+                                .size(20.0)
+                                .strong()
+                                .color(theme::text_strong()),
+                        );
+                        ui.label(RichText::new(&n.artist).size(15.0));
+                        if !n.album.is_empty() {
+                            ui.label(RichText::new(&n.album).color(theme::text_weak()));
+                        }
+                        let pos = n.position_at(now_ms);
+                        let frac = if n.duration_ms > 0 {
+                            pos as f32 / n.duration_ms as f32
+                        } else {
+                            0.0
+                        };
+                        ui.add(
+                            egui::ProgressBar::new(frac)
+                                .desired_height(8.0)
+                                .corner_radius(4.0),
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(fmt_mmss(pos)).monospace());
+                            if !n.playing {
+                                ui.label(RichText::new(s.music_paused).color(theme::warn()));
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if n.duration_ms > 0 {
+                                        ui.label(
+                                            RichText::new(fmt_mmss(n.duration_ms)).monospace(),
+                                        );
+                                    }
+                                },
+                            );
+                        });
+                        let cover = if view.cover_url.is_some() {
+                            (s.music_cover_ok, theme::ok())
+                        } else {
+                            (s.music_cover_none, theme::text_weak())
+                        };
+                        if self.core.config.settings.lookup_cover {
+                            ui.label(RichText::new(cover.0).size(11.0).color(cover.1));
+                        }
+                    }
+                }
+                ui.separator();
+
+                // Lyrics, current line highlighted and kept in view.
+                let lyrics = &self.core.media.lyrics;
+                let current = self
+                    .core
+                    .media
+                    .now
+                    .as_ref()
+                    .and_then(|n| crate::media::current_line(lyrics, n.position_at(now_ms)));
+                egui::ScrollArea::vertical()
+                    .max_height(260.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if lyrics.is_empty() {
+                            let msg = if !self.core.config.settings.lookup_lyrics {
+                                s.music_lyrics_off
+                            } else if self.core.media.lookup_pending {
+                                s.music_lyrics_loading
+                            } else {
+                                s.music_lyrics_none
+                            };
+                            ui.label(RichText::new(msg).color(theme::text_weak()));
+                        }
+                        for (i, l) in lyrics.iter().enumerate() {
+                            let is_cur = Some(i) == current;
+                            let text = if l.text.is_empty() {
+                                "♪"
+                            } else {
+                                l.text.as_str()
+                            };
+                            let rich = if is_cur {
+                                RichText::new(text)
+                                    .size(17.0)
+                                    .strong()
+                                    .color(theme::text_strong())
+                            } else {
+                                RichText::new(text).size(15.0).color(theme::text_weak())
+                            };
+                            let resp = ui.label(rich);
+                            if is_cur {
+                                resp.scroll_to_me(Some(egui::Align::Center));
+                            }
+                        }
+                    });
+                ui.separator();
+
+                let st = &mut self.core.config.settings;
+                settings_changed |= ui
+                    .checkbox(&mut st.lookup_cover, s.music_lookup_cover)
+                    .changed();
+                settings_changed |= ui
+                    .checkbox(&mut st.lookup_lyrics, s.music_lookup_lyrics)
+                    .changed();
+                ui.label(
+                    RichText::new(s.music_privacy)
+                        .size(11.0)
+                        .color(theme::text_weak()),
+                );
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(s.music_source)
+                        .size(12.0)
+                        .color(theme::text_weak()),
+                );
+                settings_changed |= ui
+                    .add(TextEdit::singleline(&mut st.media_app_filter).desired_width(200.0))
+                    .changed();
+            });
+        if !open {
+            self.show_music = false;
+        }
+        if settings_changed {
+            self.core.mark_changed();
+            self.core.media_settings_changed();
+        }
+        if self.core.media.now.as_ref().is_some_and(|n| n.playing) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
+    }
+}
+
+fn fmt_mmss(ms: i64) -> String {
+    let s = (ms / 1000).max(0);
+    format!("{:02}:{:02}", s / 60, s % 60)
+}

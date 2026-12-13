@@ -104,9 +104,11 @@ struct DevPreset {
     tooltip: &'static str,
     /// `|`-separated process names.
     processes: &'static str,
+    /// Fills details/state/cover from the song playing now.
+    music: bool,
 }
 
-const DEV_PACK: [DevPreset; 11] = [
+const DEV_PACK: [DevPreset; 12] = [
     DevPreset {
         name: "VS Code",
         details: "เขียนโค้ดใน VS Code",
@@ -114,6 +116,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "vscode",
         tooltip: "VS Code",
         processes: "Code.exe|Code - Insiders.exe|Cursor.exe",
+        music: false,
     },
     DevPreset {
         name: "JetBrains IDE",
@@ -122,6 +125,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "jetbrains",
         tooltip: "JetBrains",
         processes: "idea64.exe|pycharm64.exe|webstorm64.exe|rustrover64.exe|clion64.exe|rider64.exe|goland64.exe|phpstorm64.exe",
+        music: false,
     },
     DevPreset {
         name: "Visual Studio",
@@ -130,6 +134,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "visualstudio",
         tooltip: "Visual Studio",
         processes: "devenv.exe",
+        music: false,
     },
     DevPreset {
         name: "Terminal",
@@ -138,6 +143,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "terminal",
         tooltip: "Terminal",
         processes: "WindowsTerminal.exe|wezterm-gui.exe|alacritty.exe|pwsh.exe|powershell.exe",
+        music: false,
     },
     DevPreset {
         name: "Git",
@@ -146,6 +152,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "git",
         tooltip: "Git",
         processes: "GitHubDesktop.exe|gitkraken.exe|SourceTree.exe",
+        music: false,
     },
     DevPreset {
         name: "Docker",
@@ -154,6 +161,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "docker",
         tooltip: "Docker",
         processes: "Docker Desktop.exe",
+        music: false,
     },
     DevPreset {
         name: "ฐานข้อมูล",
@@ -162,6 +170,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "database",
         tooltip: "Database",
         processes: "dbeaver.exe|datagrip64.exe|ssms.exe|pgAdmin4.exe|TablePlus.exe",
+        music: false,
     },
     DevPreset {
         name: "ทดสอบ API",
@@ -170,6 +179,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "api",
         tooltip: "API",
         processes: "Postman.exe|Insomnia.exe",
+        music: false,
     },
     DevPreset {
         name: "พัฒนาเกม",
@@ -178,6 +188,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "gamedev",
         tooltip: "Game dev",
         processes: "Unity.exe|Unity Hub.exe|UnrealEditor.exe|Godot*.exe",
+        music: false,
     },
     DevPreset {
         name: "เอกสาร / โน้ต",
@@ -186,6 +197,7 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "docs",
         tooltip: "Docs",
         processes: "Obsidian.exe|Notion.exe|notepad++.exe",
+        music: false,
     },
     DevPreset {
         name: "คุยกับ AI",
@@ -194,6 +206,16 @@ const DEV_PACK: [DevPreset; 11] = [
         image: "ai",
         tooltip: "AI",
         processes: "Claude.exe|ChatGPT.exe",
+        music: false,
+    },
+    DevPreset {
+        name: "ฟังเพลง (Spotify)",
+        details: "{title}",
+        state: "{artist}",
+        image: "{cover}",
+        tooltip: "{album}",
+        processes: "Spotify.exe",
+        music: true,
     },
 ];
 
@@ -214,12 +236,17 @@ impl Config {
                 Some(p) => p.id.clone(),
                 None => {
                     let profile = Profile {
-                        activity_type: ActivityType::Playing,
+                        activity_type: if preset.music {
+                            ActivityType::Listening
+                        } else {
+                            ActivityType::Playing
+                        },
+                        use_now_playing: preset.music,
                         details: preset.details.to_string(),
                         state: preset.state.to_string(),
                         large_image_key: preset.image.to_string(),
                         large_image_text: preset.tooltip.to_string(),
-                        show_elapsed: true,
+                        show_elapsed: !preset.music,
                         ..Profile::new(preset.name)
                     };
                     let id = profile.id.clone();

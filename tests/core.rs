@@ -216,7 +216,7 @@ fn load_saves_first_run_config_immediately() {
         ConfigStore::in_dir(dir.path()),
         Box::new(FakeSink::default()),
     );
-    assert_eq!(core.config.profiles.len(), 17);
+    assert_eq!(core.config.profiles.len(), 18);
     assert!(dir.path().join("config.json").exists());
 }
 

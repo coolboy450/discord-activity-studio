@@ -109,3 +109,9 @@ writes `config.json.tmp` → `fsync` → copies the current file to `config.json
 Stored as the value `DiscordActivityStudio` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
 data `"<path to exe>" --minimized`. The registry is the source of truth: on start the setting is
 read back from it. If the exe is moved, the setting shows as off until it is switched on again.
+
+## Now playing fields
+
+- `profiles[].use_now_playing` (bool, default false)
+- `settings.lookup_cover`, `settings.lookup_lyrics` (bool, default false; online lookups, opt-in)
+- `settings.media_app_filter` (string, default `"spotify"`; empty = any player)

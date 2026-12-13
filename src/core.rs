@@ -7,8 +7,10 @@ use crate::autorules::{AutoAction, AutoState};
 use crate::config_store::{ConfigStore, LoadNotice};
 use crate::discord::{
     AccountOverride, ClientInfo, IpcCommand, IpcError, IpcEvent, IpcEventKind, IpcOp, PresenceSink,
-    build_activity,
+    build_activity_media,
 };
+use crate::lookup::{LookupRequest, LookupResult};
+use crate::media::{LyricLine, MediaView, NowPlaying, current_line, now_unix_ms};
 use crate::model::{AccountMode, AccountRule, Config, Profile};
 use crate::validation::{self, FieldIssue, Issue};
 
@@ -84,7 +86,32 @@ pub struct AppCore {
     pub running: Vec<String>,
     /// Discord clients currently connected (from the latest IPC event).
     pub clients: Vec<ClientInfo>,
+    /// Song playing now and its optional online extras (see [`crate::media`]).
+    pub media: MediaState,
 }
+
+/// Now-playing state kept by the core.
+#[derive(Debug, Default)]
+pub struct MediaState {
+    pub now: Option<NowPlaying>,
+    /// Track key the extras below belong to.
+    pub extras_key: Option<String>,
+    pub cover_url: Option<String>,
+    pub lyrics: Vec<LyricLine>,
+    pub lyrics_plain_only: bool,
+    /// Lookups requested for the current track and still pending.
+    pub lookup_pending: bool,
+    /// Index of the lyric line last sent to Discord.
+    last_sent_line: Option<usize>,
+    last_sent_at: Option<Instant>,
+    /// A song change is waiting for the update gap / a free connection.
+    dirty: bool,
+    /// Lookup requests waiting for the app to pass them to the lookup thread.
+    pub outbox: Vec<LookupRequest>,
+}
+
+/// Minimum time between presence updates caused by the song (Discord limits updates).
+pub const MEDIA_UPDATE_GAP: Duration = Duration::from_secs(6);
 
 pub fn unix_ms(t: SystemTime) -> i64 {
     t.duration_since(UNIX_EPOCH)
@@ -126,6 +153,7 @@ impl AppCore {
             manual_profile: None,
             running: Vec::new(),
             clients: Vec::new(),
+            media: MediaState::default(),
         }
     }
 
@@ -227,7 +255,13 @@ impl AppCore {
             Some(live) if live.profile_id == id => live.started_at_ms,
             _ => unix_ms(SystemTime::now()),
         };
-        let activity = build_activity(&profile, started_at_ms);
+        let view = self.media_view();
+        let activity = build_activity_media(
+            &profile,
+            started_at_ms,
+            Some(&view),
+            unix_ms(SystemTime::now()),
+        );
         self.pending = Some(Pending::Apply(Box::new(LiveActivity {
             profile_id: id.to_string(),
             started_at_ms,
@@ -241,6 +275,134 @@ impl AppCore {
             overrides: self.account_overrides(started_at_ms),
         });
         Ok(())
+    }
+
+    /// The current song with whatever extras were found.
+    pub fn media_view(&self) -> MediaView {
+        let now_ms = now_unix_ms();
+        let lyric = self
+            .media
+            .now
+            .as_ref()
+            .and_then(|n| current_line(&self.media.lyrics, n.position_at(now_ms)))
+            .map(|i| self.media.lyrics[i].text.clone())
+            .filter(|l| !l.is_empty());
+        MediaView {
+            now: self.media.now.clone(),
+            cover_url: self.media.cover_url.clone(),
+            lyric,
+        }
+    }
+
+    /// Does the profile on Discord (or the selected one) need the song?
+    pub fn live_uses_media(&self) -> bool {
+        self.live
+            .as_ref()
+            .and_then(|l| self.config.profile(&l.profile_id))
+            .is_some_and(|p| p.use_now_playing)
+    }
+
+    /// A new song snapshot arrived from the media reader.
+    pub fn handle_now_playing(&mut self, np: Option<NowPlaying>) {
+        let new_key = np.as_ref().map(NowPlaying::track_key);
+        if new_key != self.media.extras_key {
+            self.media.extras_key = new_key;
+            self.media.cover_url = None;
+            self.media.lyrics.clear();
+            self.media.lyrics_plain_only = false;
+            self.media.last_sent_line = None;
+            self.media.lookup_pending = false;
+            if let Some(n) = &np {
+                let s = &self.config.settings;
+                if s.lookup_cover || s.lookup_lyrics {
+                    self.media.lookup_pending = true;
+                    self.media.outbox.push(LookupRequest {
+                        key: n.track_key(),
+                        title: n.title.clone(),
+                        artist: n.artist.clone(),
+                        album: n.album.clone(),
+                        duration_ms: n.duration_ms,
+                        want_cover: s.lookup_cover,
+                        want_lyrics: s.lookup_lyrics,
+                    });
+                }
+            }
+        }
+        self.media.now = np;
+        self.refresh_media(true);
+    }
+
+    pub fn handle_lookup(&mut self, result: LookupResult) {
+        match result {
+            LookupResult::Cover { key, url } if Some(&key) == self.media.extras_key.as_ref() => {
+                self.media.cover_url = url;
+                self.refresh_media(true);
+            }
+            LookupResult::Lyrics {
+                key,
+                lines,
+                plain_only,
+            } if Some(&key) == self.media.extras_key.as_ref() => {
+                self.media.lyrics = lines;
+                self.media.lyrics_plain_only = plain_only;
+                self.media.lookup_pending = false;
+            }
+            _ => {}
+        }
+    }
+
+    /// Re-send the live profile when the song (or lyric line) changed.
+    /// `force` skips the lyric check but still respects the update gap.
+    pub fn refresh_media(&mut self, force: bool) {
+        if !self.live_uses_media() {
+            return;
+        }
+        if self.pending.is_some() {
+            self.media.dirty |= force;
+            return;
+        }
+        let Some(live) = self.live.clone() else {
+            return;
+        };
+        let uses_lyric = self.config.profile(&live.profile_id).is_some_and(|p| {
+            [&p.details, &p.state, &p.large_image_text, &p.activity_name]
+                .iter()
+                .any(|f| f.contains("{lyric}"))
+        });
+        let line = self
+            .media
+            .now
+            .as_ref()
+            .and_then(|n| current_line(&self.media.lyrics, n.position_at(now_unix_ms())));
+        let line_changed = uses_lyric && line != self.media.last_sent_line;
+        let wanted = force || self.media.dirty || line_changed;
+        if !wanted {
+            return;
+        }
+        if let Some(at) = self.media.last_sent_at
+            && at.elapsed() < MEDIA_UPDATE_GAP
+        {
+            self.media.dirty = true;
+            return;
+        }
+        self.media.dirty = false;
+        self.media.last_sent_line = line;
+        self.media.last_sent_at = Some(Instant::now());
+        let _ = self.send_apply(&live.profile_id);
+    }
+
+    /// Lookup settings changed: look the current song up again.
+    pub fn media_settings_changed(&mut self) {
+        let now = self.media.now.clone();
+        self.media.extras_key = None;
+        self.handle_now_playing(now);
+    }
+
+    /// Call regularly: sends deferred song updates and lyric line changes.
+    pub fn tick_media(&mut self) {
+        if self.live_uses_media() {
+            self.refresh_media(false);
+        }
     }
 
     /// Accounts that should show something other than the applied profile.
@@ -265,7 +427,12 @@ impl AppCore {
                         .is_none()
                         .then(|| AccountOverride {
                             account_key: rule.account_id.clone(),
-                            activity: Some(Box::new(build_activity(profile, started_at_ms))),
+                            activity: Some(Box::new(build_activity_media(
+                                profile,
+                                started_at_ms,
+                                Some(&self.media_view()),
+                                unix_ms(SystemTime::now()),
+                            ))),
                         })
                 }
             })

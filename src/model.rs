@@ -178,6 +178,9 @@ pub struct Profile {
     pub show_elapsed: bool,
     /// At most [`MAX_BUTTONS`] buttons.
     pub buttons: Vec<ActivityButton>,
+    /// Fill `{title}` `{artist}` `{album}` `{cover}` `{lyric}` from the song playing now
+    /// and show a progress bar instead of elapsed time.
+    pub use_now_playing: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -198,6 +201,7 @@ impl Default for Profile {
             small_image_text: String::new(),
             show_elapsed: true,
             buttons: Vec::new(),
+            use_now_playing: false,
             extra: Map::new(),
         }
     }
@@ -240,6 +244,12 @@ pub struct Settings {
     pub discord_target: DiscordTarget,
     /// Switch profiles automatically when a matching app starts or stops.
     pub auto_switch: bool,
+    /// Look up album art online (iTunes) for `{cover}`. Off by default.
+    pub lookup_cover: bool,
+    /// Look up synced lyrics online (LRCLIB). Off by default.
+    pub lookup_lyrics: bool,
+    /// Only read tracks from apps whose id contains this text (empty = any app).
+    pub media_app_filter: String,
     pub theme: ThemeMode,
     pub accounts: Vec<AccountRule>,
     pub language: Language,
@@ -270,6 +280,9 @@ impl Default for Settings {
             minimize_to_tray_on_close: true,
             discord_target: DiscordTarget::All,
             auto_switch: false,
+            lookup_cover: false,
+            lookup_lyrics: false,
+            media_app_filter: "spotify".into(),
             theme: ThemeMode::Light,
             accounts: Vec::new(),
             language: Language::Thai,

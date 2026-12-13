@@ -10,6 +10,8 @@ pub mod discord;
 pub mod i18n;
 pub mod icon;
 pub mod logging;
+pub mod lookup;
+pub mod media;
 pub mod model;
 pub mod paths;
 pub mod presets;

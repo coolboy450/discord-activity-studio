@@ -145,6 +145,24 @@ strings! {
     auto_on_tag => "AUTO", "AUTO";
 
     config_file => "ไฟล์ตั้งค่า", "Config file";
+    use_now_playing => "ใช้ข้อมูลเพลงที่กำลังเล่น", "Use the song playing now";
+    now_playing_hint => "ใส่ {title} {artist} {album} {cover} {lyric} ในช่องข้อความ/รูป แล้วจะถูกแทนด้วยเพลงที่เล่นอยู่ และมีแถบความคืบหน้า (ใช้ประเภท Listening จะสวยที่สุด)", "Put {title} {artist} {album} {cover} {lyric} in the text/image fields; they are replaced by the current song, with a progress bar (type Listening looks best).";
+    music_button => "♪ เพลง", "♪ Music";
+    music_title => "เพลงที่กำลังเล่น", "Now playing";
+    music_none => "ไม่พบเพลงที่เล่นอยู่", "No song playing";
+    music_unsupported => "อ่านเพลงได้เฉพาะบน Windows", "Reading the song works on Windows only";
+    music_paused => "หยุดชั่วคราว", "Paused";
+    music_source => "อ่านเพลงจากแอปที่ชื่อมีคำว่า (เว้นว่าง = ทุกแอป)", "Read songs from apps whose name contains (empty = any app)";
+    music_lookup_cover => "ค้นหาปกอัลบั้มออนไลน์ (iTunes)", "Look up album cover online (iTunes)";
+    music_lookup_lyrics => "ค้นหาเนื้อเพลงออนไลน์ (LRCLIB)", "Look up lyrics online (LRCLIB)";
+    music_privacy => "การอ่านเพลงทำในเครื่อง ส่วนสองตัวเลือกด้านบน (ปิดไว้เป็นค่าเริ่มต้น) จะส่ง “ชื่อเพลง + ศิลปิน” (เนื้อเพลงส่งอัลบั้มและความยาวด้วย) ไปที่บริการนั้นเท่านั้น ไม่ส่งข้อมูลอื่นหรือบัญชี", "Reading the song is local. The two options above (off by default) send only the song title + artist (lyrics also album and length) to that service, nothing else and no account data.";
+    music_lyrics_loading => "กำลังค้นหาเนื้อเพลง…", "Looking for lyrics…";
+    music_lyrics_none => "ไม่พบเนื้อเพลงที่ซิงก์เวลา", "No synced lyrics found";
+    music_lyrics_off => "เปิด “ค้นหาเนื้อเพลงออนไลน์” เพื่อดูเนื้อเพลงที่นี่", "Turn on “Look up lyrics online” to see lyrics here";
+    music_cover_ok => "พบปกอัลบั้มแล้ว", "Album cover found";
+    music_cover_none => "ยังไม่พบปกอัลบั้ม", "No album cover found";
+    music_sample_title => "ชื่อเพลง", "Song title";
+    music_sample_artist => "ศิลปิน", "Artist";
     copy_report => "คัดลอกรายงานปัญหา", "Copy problem report";
     copy_report_hint => "คัดลอกเวอร์ชัน สถานะ และ log ล่าสุดไปคลิปบอร์ด (ไม่มี Application ID ชื่อบัญชี หรือชื่อแอปที่เปิด) ส่งต่อเองเมื่อต้องการ", "Copies version, status and recent log to the clipboard (no Application ID, account names or running apps). Share it yourself if you want help.";
     toast_report_copied => "คัดลอกรายงานแล้ว", "Report copied";

@@ -10,5 +10,5 @@ pub use ipc::{
     PresenceClient, SystemConnector,
 };
 pub use multi::{ConnectorFactory, MultiClient};
-pub use payload::{Activity, build_activity};
+pub use payload::{Activity, build_activity, build_activity_media};
 pub use worker::{IpcCommand, IpcEvent, IpcEventKind, IpcOp, IpcWorker, PresenceSink};
