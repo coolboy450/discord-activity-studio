@@ -1182,6 +1182,8 @@ impl StudioApp {
                 });
                 ui.separator();
 
+                changed |= self.update_section(ui, s);
+                ui.separator();
                 ui.horizontal(|ui| {
                     if ui.button(s.copy_report).clicked() {
                         copy_report = true;

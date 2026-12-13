@@ -147,3 +147,17 @@ Two **opt-in** online lookups (both off by default, switch them in the ♪ windo
 
 Nothing else leaves your PC. Lyrics can be read in the ♪ window; `{lyric}` puts the current line on your card.
 Reading songs only works on Windows.
+
+## Updating
+
+Settings → **Updates**:
+
+- **Check GitHub for updates** (manual, never automatic) asks `api.github.com` for the latest *public* release of
+  the configured repository, downloads its `.exe` asset into the `update` folder and offers **Install and restart**.
+  Only `https` downloads from github.com / githubusercontent.com are accepted. A private repository (or no release)
+  answers "not found".
+- **By file**: put a newer `discord-activity-studio.exe` into the `update` folder next to the app and open
+  Settings → Install and restart.
+
+Installing renames the running exe to `*.old`, puts the new one in place and restarts; the old file is deleted on the next start.
+To publish: bump `version` in `Cargo.toml`, build, create a GitHub release tagged `vX.Y.Z` and attach the `.exe`.

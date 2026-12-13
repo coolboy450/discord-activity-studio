@@ -18,4 +18,5 @@ pub mod presets;
 pub mod profiles;
 pub mod report;
 pub mod scanner;
+pub mod update;
 pub mod validation;

@@ -115,3 +115,4 @@ read back from it. If the exe is moved, the setting shows as off until it is swi
 - `profiles[].use_now_playing` (bool, default false)
 - `settings.lookup_cover`, `settings.lookup_lyrics` (bool, default false; online lookups, opt-in)
 - `settings.media_app_filter` (string, default `"spotify"`; empty = any player)
+- `settings.update_repo` (string, default `coolboy450/discord-activity-studio`)

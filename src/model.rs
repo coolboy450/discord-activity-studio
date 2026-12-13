@@ -250,6 +250,8 @@ pub struct Settings {
     pub lookup_lyrics: bool,
     /// Only read tracks from apps whose id contains this text (empty = any app).
     pub media_app_filter: String,
+    /// GitHub `owner/name` checked by the manual "check for updates" button.
+    pub update_repo: String,
     pub theme: ThemeMode,
     pub accounts: Vec<AccountRule>,
     pub language: Language,
@@ -283,6 +285,7 @@ impl Default for Settings {
             lookup_cover: false,
             lookup_lyrics: false,
             media_app_filter: "spotify".into(),
+            update_repo: "coolboy450/discord-activity-studio".into(),
             theme: ThemeMode::Light,
             accounts: Vec::new(),
             language: Language::Thai,

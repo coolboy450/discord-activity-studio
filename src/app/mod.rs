@@ -4,6 +4,7 @@ mod auto_view;
 mod fonts;
 pub mod theme;
 pub mod tray;
+mod update_view;
 pub(crate) mod views;
 
 use std::sync::Arc;
@@ -55,6 +56,8 @@ pub struct StudioApp {
     toasts: Vec<Toast>,
     seen_error: Option<AppError>,
     show_music: bool,
+    update: update_view::UpdateUi,
+    restart_after_exit: bool,
     media_enabled: Arc<AtomicBool>,
     media_filter: Arc<std::sync::Mutex<String>>,
     media_events: Receiver<Option<crate::media::NowPlaying>>,
@@ -166,6 +169,8 @@ impl StudioApp {
             toasts: Vec::new(),
             seen_error: None,
             show_music: false,
+            update: update_view::UpdateUi::new(),
+            restart_after_exit: false,
             media_enabled,
             media_filter,
             media_events,
@@ -372,6 +377,11 @@ impl StudioApp {
         // Dropping the tray removes the icon from the notification area.
         self.tray = None;
         log::info!("exit");
+        if self.restart_after_exit
+            && let Ok(exe) = std::env::current_exe()
+        {
+            let _ = std::process::Command::new(exe).spawn();
+        }
     }
 }
 
@@ -398,6 +408,7 @@ impl eframe::App for StudioApp {
             self.toast_for_auto(&action);
         }
         self.pump_media(ctx);
+        self.pump_update(ctx);
         self.handle_tray(ctx);
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
