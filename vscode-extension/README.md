@@ -9,7 +9,7 @@ placeholders `{line}` `{col}` `{problems}` `{errors}` `{warnings}`.
 - Only the focused VS Code window writes; the app ignores data older than 20 s.
 - Turn off with the setting `discordActivityStudio.enabled`.
 
-Install: `code --install-extension discord-activity-studio-bridge-0.1.0.vsix`
+Install: `code --install-extension discord-activity-studio-bridge-0.1.1.vsix`
 (or Extensions panel → `…` → Install from VSIX), then reload VS Code.
 
 Example profile: Details `In {workspace} - {problems} problems found`,

@@ -170,7 +170,7 @@ The names are read **locally** from the title of the focused VS Code window (Win
 they are shown on your Discord profile only if you use these placeholders.
 
 For the cursor position and problem count install the optional extension in `vscode-extension/`
-(`code --install-extension discord-activity-studio-bridge-0.1.0.vsix`, or build it with `npx @vscode/vsce package`).
+(`code --install-extension discord-activity-studio-bridge-0.1.1.vsix`, or build it with `npx @vscode/vsce package`).
 It writes `{line}` `{col}` `{problems}` `{errors}` `{warnings}` of the focused window to
 `%LOCALAPPDATA%\DiscordActivityStudio\editor-state.json` — a local file, no network, no file contents. Example:
 Details `In {workspace} - {problems} problems found`, State `Working on {file}:{line}:{col}`. Large-image keys used: js, ts, python, rust, html, css, json,

@@ -1,6 +1,6 @@
 [package]
 name = "discord-activity-studio"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 rust-version = "1.88"
 description = "Desktop editor for custom Discord Rich Presence activities (local IPC only)"

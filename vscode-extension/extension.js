@@ -21,8 +21,12 @@ function stateFile() {
   return path.join(base, "DiscordActivityStudio", "editor-state.json");
 }
 
+// Settings / Welcome / terminal tabs have no text editor: keep the last file.
+let lastEditor = null;
+
 function snapshot() {
-  const editor = vscode.window.activeTextEditor;
+  const editor = vscode.window.activeTextEditor || lastEditor;
+  if (vscode.window.activeTextEditor) lastEditor = vscode.window.activeTextEditor;
   let errors = 0;
   let warnings = 0;
   for (const [, diags] of vscode.languages.getDiagnostics()) {
@@ -35,7 +39,7 @@ function snapshot() {
   let workspace = vscode.workspace.name || (folders && folders[0] ? folders[0].name : "");
   workspace = workspace.replace(/ \(Workspace\)$/, "");
   const state = { v: 1, updated: Date.now(), file: "", workspace, errors, warnings };
-  if (editor) {
+  if (editor && !editor.document.isClosed) {
     const doc = editor.document;
     state.file = doc.isUntitled ? "Untitled" : path.basename(doc.fileName);
     state.line = editor.selection.active.line + 1;

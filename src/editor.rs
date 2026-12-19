@@ -261,8 +261,18 @@ pub fn spawn(
                 continue;
             }
             let f = filter.lock().map(|f| f.clone()).unwrap_or_default();
-            let Some(info) =
-                read_state().or_else(|| foreground_title(&f).and_then(|t| parse_title(&t)))
+            let from_title = || foreground_title(&f).and_then(|t| parse_title(&t));
+            let Some(info) = read_state()
+                .map(|mut i| {
+                    // The extension has no file on Welcome/Settings tabs: use the title's.
+                    if i.file.is_empty()
+                        && let Some(t) = from_title()
+                    {
+                        i.file = t.file;
+                    }
+                    i
+                })
+                .or_else(from_title)
             else {
                 continue;
             };
