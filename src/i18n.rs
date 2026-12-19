@@ -178,6 +178,11 @@ strings! {
     update_install_failed => "ติดตั้งไม่สำเร็จ", "Install failed";
     update_hint => "กดเองเท่านั้น ไม่ตรวจเองอัตโนมัติ (ติดต่อ api.github.com แค่ตอนกด) หรือจะวางไฟล์ .exe ใหม่ในโฟลเดอร์ update ข้างโปรแกรมก็ได้", "Only when you press it, never automatic (contacts api.github.com only then). Or drop a new .exe into the update folder next to the app.";
     update_repo => "ที่เก็บ GitHub (owner/ชื่อ)", "GitHub repository (owner/name)";
+    use_editor => "แสดงไฟล์/โปรเจกต์ที่เปิดใน VS Code", "Show the file/project open in VS Code";
+    editor_hint => "ใส่ {file} {workspace} {lang} ในช่องข้อความ/รูป เช่น Details = In {workspace}, State = Working on {file}, รูปใหญ่ = {lang} (อ่านจากชื่อหน้าต่างในเครื่อง ไม่ต้องลง extension; ชื่อไฟล์จะแสดงบนโปรไฟล์ Discord ของคุณ)", "Put {file} {workspace} {lang} in text/image fields, e.g. Details = In {workspace}, State = Working on {file}, large image = {lang} (read from the window title locally, no extension; the file name will be visible on your Discord profile).";
+    elapsed_start_at => "เริ่มนับที่", "Start counting at";
+    elapsed_start_hint => "ตั้งให้เวลาเริ่มที่ค่านี้ตอนกด Apply เช่น 00:01:40 (เหมือนเล่นมาแล้ว 1 นาที 40 วิ)", "The timer starts at this value when you press Apply, e.g. 00:01:40.";
+    editor_filter => "อ่านชื่อไฟล์จากโปรแกรมที่ชื่อ .exe มีคำว่า", "Read file names from programs whose .exe name contains";
     copy_report => "คัดลอกรายงานปัญหา", "Copy problem report";
     copy_report_hint => "คัดลอกเวอร์ชัน สถานะ และ log ล่าสุดไปคลิปบอร์ด (ไม่มี Application ID ชื่อบัญชี หรือชื่อแอปที่เปิด) ส่งต่อเองเมื่อต้องการ", "Copies version, status and recent log to the clipboard (no Application ID, account names or running apps). Share it yourself if you want help.";
     toast_report_copied => "คัดลอกรายงานแล้ว", "Report copied";

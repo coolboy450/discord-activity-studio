@@ -7,6 +7,7 @@ pub mod autostart;
 pub mod config_store;
 pub mod core;
 pub mod discord;
+pub mod editor;
 pub mod i18n;
 pub mod icon;
 pub mod logging;

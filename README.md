@@ -161,3 +161,15 @@ Settings → **Updates**:
 
 Installing renames the running exe to `*.old`, puts the new one in place and restarts; the old file is deleted on the next start.
 To publish: bump `version` in `Cargo.toml`, build, create a GitHub release tagged `vX.Y.Z` and attach the `.exe`.
+
+## VS Code card (file / project) and custom timer
+
+Tick **Show the file/project open in VS Code** on a profile and use `{file}`, `{workspace}`, `{lang}`:
+Details `In {workspace}`, State `Working on {file}`, large image `{lang}`, small image `vscode`.
+The names are read **locally** from the title of the focused VS Code window (Windows only, no extension, no network);
+they are shown on your Discord profile only if you use these placeholders. The cursor position and the problems
+count are not available without a VS Code extension. Large-image keys used: js, ts, python, rust, html, css, json,
+markdown, csharp, c, cpp, java, go, php, ruby, shell, yaml, sql, vue, godot, code (upload one image per key to your
+Discord application).
+
+The timer can start at a value you choose (Time tab → "Start counting at", e.g. 00:01:40).

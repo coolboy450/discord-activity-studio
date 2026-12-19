@@ -181,6 +181,10 @@ pub struct Profile {
     /// Fill `{title}` `{artist}` `{album}` `{cover}` `{lyric}` from the song playing now
     /// and show a progress bar instead of elapsed time.
     pub use_now_playing: bool,
+    /// Fill `{file}` `{workspace}` `{lang}` from the focused editor window (VS Code).
+    pub use_editor: bool,
+    /// The elapsed timer starts already at this many seconds.
+    pub elapsed_offset_secs: u64,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -202,6 +206,8 @@ impl Default for Profile {
             show_elapsed: true,
             buttons: Vec::new(),
             use_now_playing: false,
+            use_editor: false,
+            elapsed_offset_secs: 0,
             extra: Map::new(),
         }
     }
@@ -252,6 +258,8 @@ pub struct Settings {
     pub media_app_filter: String,
     /// GitHub `owner/name` checked by the manual "check for updates" button.
     pub update_repo: String,
+    /// Read file/workspace names only from programs whose exe name contains this.
+    pub editor_app_filter: String,
     pub theme: ThemeMode,
     pub accounts: Vec<AccountRule>,
     pub language: Language,
@@ -286,6 +294,7 @@ impl Default for Settings {
             lookup_lyrics: false,
             media_app_filter: "spotify".into(),
             update_repo: "coolboy450/discord-activity-studio".into(),
+            editor_app_filter: "code".into(),
             theme: ThemeMode::Light,
             accounts: Vec::new(),
             language: Language::Thai,

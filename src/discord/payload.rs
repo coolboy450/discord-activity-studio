@@ -71,11 +71,20 @@ pub fn build_activity_media(
     media: Option<&MediaView>,
     now_ms: i64,
 ) -> Activity {
-    let Some(view) = media.filter(|_| profile.use_now_playing) else {
+    let Some(view) = media.filter(|_| profile.use_now_playing || profile.use_editor) else {
         return build_plain(profile, started_at_ms);
     };
     let fill = |s: &str, max: usize| {
-        let out = substitute(s, view, max);
+        let s = if profile.use_editor {
+            crate::editor::substitute(s, view.editor.as_ref())
+        } else {
+            s.to_string()
+        };
+        let out = if profile.use_now_playing {
+            substitute(&s, view, max)
+        } else {
+            s.trim().chars().take(max).collect()
+        };
         // Discord needs at least two characters.
         if out.chars().count() == 1 {
             format!("{out}\u{a0}")
@@ -92,13 +101,15 @@ pub fn build_activity_media(
     p.large_image_key = fill(&p.large_image_key, 256);
     p.small_image_key = fill(&p.small_image_key, 256);
     let mut activity = build_plain(&p, started_at_ms);
-    activity.timestamps = view.now.as_ref().filter(|n| n.playing).map(|n| {
-        let start = now_ms - n.position_at(now_ms);
-        Timestamps {
-            start,
-            end: (n.duration_ms > 0).then_some(start + n.duration_ms),
-        }
-    });
+    if profile.use_now_playing {
+        activity.timestamps = view.now.as_ref().filter(|n| n.playing).map(|n| {
+            let start = now_ms - n.position_at(now_ms);
+            Timestamps {
+                start,
+                end: (n.duration_ms > 0).then_some(start + n.duration_ms),
+            }
+        });
+    }
     activity
 }
 
@@ -133,7 +144,9 @@ fn build_plain(profile: &Profile, started_at_ms: i64) -> Activity {
         details: opt(&profile.details),
         state: opt(&profile.state),
         timestamps: profile.show_elapsed.then_some(Timestamps {
-            start: started_at_ms,
+            // A custom offset makes the timer start already at e.g. 1:40.
+            start: started_at_ms
+                - (profile.elapsed_offset_secs.min(10 * 365 * 86_400) as i64) * 1000,
             end: None,
         }),
         assets: (assets != Assets::default()).then_some(assets),

@@ -63,6 +63,9 @@ pub struct StudioApp {
     media_events: Receiver<Option<crate::media::NowPlaying>>,
     lookup_tx: std::sync::mpsc::Sender<crate::lookup::LookupRequest>,
     lookup_results: Receiver<crate::lookup::LookupResult>,
+    editor_enabled: Arc<AtomicBool>,
+    editor_filter: Arc<std::sync::Mutex<String>>,
+    editor_events: Receiver<crate::editor::EditorInfo>,
     auto_status: Option<String>,
     scan_enabled: Arc<AtomicBool>,
     scan_events: Receiver<Vec<String>>,
@@ -100,6 +103,14 @@ impl StudioApp {
             media_enabled.clone(),
             media_filter.clone(),
             Box::new(move || media_ctx.request_repaint()),
+        );
+        let editor_enabled = Arc::new(AtomicBool::new(false));
+        let editor_filter = Arc::new(std::sync::Mutex::new(String::new()));
+        let editor_ctx = ctx.clone();
+        let editor_events = crate::editor::spawn(
+            editor_enabled.clone(),
+            editor_filter.clone(),
+            Box::new(move || editor_ctx.request_repaint()),
         );
         let lookup_ctx = ctx.clone();
         let (lookup_tx, lookup_results) =
@@ -176,6 +187,9 @@ impl StudioApp {
             media_events,
             lookup_tx,
             lookup_results,
+            editor_enabled,
+            editor_filter,
+            editor_events,
             auto_status: None,
             scan_enabled,
             scan_events,
@@ -235,6 +249,26 @@ impl StudioApp {
             self.core.handle_lookup(r);
         }
         self.core.tick_media();
+        let editor_wanted = self
+            .core
+            .config
+            .selected_profile()
+            .is_some_and(|p| p.use_editor)
+            || self
+                .core
+                .live
+                .as_ref()
+                .and_then(|l| self.core.config.profile(&l.profile_id))
+                .is_some_and(|p| p.use_editor);
+        self.editor_enabled.store(editor_wanted, Ordering::Relaxed);
+        if let Ok(mut f) = self.editor_filter.lock()
+            && *f != self.core.config.settings.editor_app_filter
+        {
+            f.clone_from(&self.core.config.settings.editor_app_filter);
+        }
+        while let Ok(info) = self.editor_events.try_recv() {
+            self.core.handle_editor(info);
+        }
         if wanted && self.core.media.now.as_ref().is_some_and(|n| n.playing) {
             ctx.request_repaint_after(Duration::from_secs(1));
         }

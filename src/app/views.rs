@@ -745,6 +745,14 @@ impl StudioApp {
                     changed |= ui
                         .checkbox(&mut profile.use_now_playing, s.use_now_playing)
                         .changed();
+                    changed |= ui.checkbox(&mut profile.use_editor, s.use_editor).changed();
+                    if profile.use_editor {
+                        ui.label(
+                            RichText::new(s.editor_hint)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                    }
                     if profile.use_now_playing {
                         ui.label(
                             RichText::new(s.now_playing_hint)
@@ -854,6 +862,35 @@ impl StudioApp {
                     changed |= ui
                         .checkbox(&mut profile.show_elapsed, s.show_elapsed)
                         .changed();
+                    if profile.show_elapsed {
+                        let (mut h, mut m, mut sec) = (
+                            profile.elapsed_offset_secs / 3600,
+                            profile.elapsed_offset_secs / 60 % 60,
+                            profile.elapsed_offset_secs % 60,
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label(s.elapsed_start_at);
+                            let mut t = false;
+                            t |= ui
+                                .add(egui::DragValue::new(&mut h).range(0..=999).suffix(" h"))
+                                .changed();
+                            t |= ui
+                                .add(egui::DragValue::new(&mut m).range(0..=59).suffix(" m"))
+                                .changed();
+                            t |= ui
+                                .add(egui::DragValue::new(&mut sec).range(0..=59).suffix(" s"))
+                                .changed();
+                            if t {
+                                profile.elapsed_offset_secs = h * 3600 + m * 60 + sec;
+                                changed = true;
+                            }
+                        });
+                        ui.label(
+                            RichText::new(s.elapsed_start_hint)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                    }
 
                     theme::section(ui, s.section_buttons, accent);
                     ui.label(
@@ -982,9 +1019,26 @@ impl StudioApp {
 
     /// The profile as Discord would show it: song placeholders filled (or sample text).
     fn preview_profile(&self, p: &Profile) -> Profile {
-        if !p.use_now_playing {
-            return p.clone();
+        let mut p = p.clone();
+        if p.use_editor {
+            let sample = crate::editor::EditorInfo {
+                file: "module-importer.cjs".into(),
+                workspace: "noob-dev-portfolio".into(),
+            };
+            let info = self.core.editor.as_ref().unwrap_or(&sample);
+            let fill = |t: &str| crate::editor::substitute(t, Some(info));
+            p.details = fill(&p.details);
+            p.state = fill(&p.state);
+            p.activity_name = fill(&p.activity_name);
+            p.large_image_text = fill(&p.large_image_text);
+            p.small_image_text = fill(&p.small_image_text);
+            p.large_image_key = fill(&p.large_image_key);
+            p.small_image_key = fill(&p.small_image_key);
         }
+        if !p.use_now_playing {
+            return p;
+        }
+        let p = &p;
         let s = self.s();
         let mut view = self.core.media_view();
         if view.now.is_none() {
@@ -1040,186 +1094,213 @@ impl StudioApp {
             .default_width(480.0)
             .anchor(Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                let settings = &mut self.core.config.settings;
+                egui::ScrollArea::vertical()
+                    .max_height((ctx.content_rect().height() - 140.0).max(240.0))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let settings = &mut self.core.config.settings;
 
-                ui.label(RichText::new(s.application_id).strong());
-                changed |= ui
-                    .add(
-                        TextEdit::singleline(&mut settings.application_id)
-                            .hint_text("123456789012345678")
-                            .desired_width(f32::INFINITY)
-                            .font(egui::TextStyle::Monospace),
-                    )
-                    .changed();
-                match validation::validate_application_id(&settings.application_id) {
-                    Ok(()) => ui.label(RichText::new("✓").color(theme::ok())),
-                    Err(issue) => ui.label(
-                        RichText::new(i18n::issue_text(s, &issue))
-                            .size(11.0)
-                            .color(theme::err()),
-                    ),
-                };
-                ui.label(
-                    RichText::new(s.application_id_hint)
-                        .size(11.0)
-                        .color(theme::text_weak()),
-                );
-                ui.label(
-                    RichText::new(s.no_token_note)
-                        .size(11.0)
-                        .color(theme::text_weak()),
-                );
-                ui.separator();
+                        ui.label(RichText::new(s.application_id).strong());
+                        changed |= ui
+                            .add(
+                                TextEdit::singleline(&mut settings.application_id)
+                                    .hint_text("123456789012345678")
+                                    .desired_width(f32::INFINITY)
+                                    .font(egui::TextStyle::Monospace),
+                            )
+                            .changed();
+                        match validation::validate_application_id(&settings.application_id) {
+                            Ok(()) => ui.label(RichText::new("✓").color(theme::ok())),
+                            Err(issue) => ui.label(
+                                RichText::new(i18n::issue_text(s, &issue))
+                                    .size(11.0)
+                                    .color(theme::err()),
+                            ),
+                        };
+                        ui.label(
+                            RichText::new(s.application_id_hint)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                        ui.label(
+                            RichText::new(s.no_token_note)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                        ui.separator();
 
-                match self.autostart_state {
-                    Some(mut on) => {
-                        if ui.checkbox(&mut on, s.start_with_windows).changed() {
-                            autostart_request = Some(on);
+                        match self.autostart_state {
+                            Some(mut on) => {
+                                if ui.checkbox(&mut on, s.start_with_windows).changed() {
+                                    autostart_request = Some(on);
+                                }
+                            }
+                            None => {
+                                ui.add_enabled(
+                                    false,
+                                    egui::Checkbox::new(&mut false, s.start_with_windows),
+                                )
+                                .on_disabled_hover_text(s.windows_only);
+                            }
                         }
-                    }
-                    None => {
-                        ui.add_enabled(
-                            false,
-                            egui::Checkbox::new(&mut false, s.start_with_windows),
-                        )
-                        .on_disabled_hover_text(s.windows_only);
-                    }
-                }
-                changed |= ui
-                    .checkbox(&mut settings.start_with_last_profile, s.start_with_last)
-                    .changed();
-                let tray_ok = self.tray.is_some();
-                let resp = ui.add_enabled(
-                    tray_ok,
-                    egui::Checkbox::new(
-                        &mut settings.minimize_to_tray_on_close,
-                        s.minimize_to_tray,
-                    ),
-                );
-                changed |= resp.changed();
-                if let Some(e) = &self.tray_error {
-                    resp.on_disabled_hover_text(format!("{} ({e})", s.tray_unavailable));
-                }
-                ui.separator();
+                        changed |= ui
+                            .checkbox(&mut settings.start_with_last_profile, s.start_with_last)
+                            .changed();
+                        let tray_ok = self.tray.is_some();
+                        let resp = ui.add_enabled(
+                            tray_ok,
+                            egui::Checkbox::new(
+                                &mut settings.minimize_to_tray_on_close,
+                                s.minimize_to_tray,
+                            ),
+                        );
+                        changed |= resp.changed();
+                        if let Some(e) = &self.tray_error {
+                            resp.on_disabled_hover_text(format!("{} ({e})", s.tray_unavailable));
+                        }
+                        ui.separator();
 
-                ui.label(s.discord_target);
-                ui.horizontal(|ui| {
-                    changed |= ui
-                        .selectable_value(
-                            &mut settings.discord_target,
-                            DiscordTarget::All,
-                            s.target_all,
-                        )
-                        .changed();
-                    changed |= ui
-                        .selectable_value(
-                            &mut settings.discord_target,
-                            DiscordTarget::First,
-                            s.target_first,
-                        )
-                        .changed();
-                });
-                ui.label(
-                    RichText::new(s.target_hint)
-                        .size(11.0)
-                        .color(theme::text_weak()),
-                );
-                ui.separator();
-                changed |= super::auto_view::accounts_section(
-                    ui,
-                    s,
-                    &mut settings.accounts,
-                    &account_profiles,
-                    &online_accounts,
-                );
-                ui.separator();
+                        ui.label(s.discord_target);
+                        ui.horizontal(|ui| {
+                            changed |= ui
+                                .selectable_value(
+                                    &mut settings.discord_target,
+                                    DiscordTarget::All,
+                                    s.target_all,
+                                )
+                                .changed();
+                            changed |= ui
+                                .selectable_value(
+                                    &mut settings.discord_target,
+                                    DiscordTarget::First,
+                                    s.target_first,
+                                )
+                                .changed();
+                        });
+                        ui.label(
+                            RichText::new(s.target_hint)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                        ui.separator();
+                        changed |= super::auto_view::accounts_section(
+                            ui,
+                            s,
+                            &mut settings.accounts,
+                            &account_profiles,
+                            &online_accounts,
+                        );
+                        ui.separator();
 
-                ui.horizontal(|ui| {
-                    ui.label(s.language);
-                    changed |= ui
-                        .selectable_value(&mut settings.language, Language::Thai, "ไทย")
-                        .changed();
-                    changed |= ui
-                        .selectable_value(&mut settings.language, Language::English, "English")
-                        .changed();
-                });
-                ui.horizontal(|ui| {
-                    ui.label(s.theme_label);
-                    changed |= ui
-                        .selectable_value(&mut settings.theme, ThemeMode::Light, s.theme_light)
-                        .changed();
-                    changed |= ui
-                        .selectable_value(&mut settings.theme, ThemeMode::Dark, s.theme_dark)
-                        .changed();
-                });
-                ui.horizontal(|ui| {
-                    ui.label(s.accent);
-                    for (name, hex) in ACCENT_PRESETS {
-                        let rgb = super::accent_rgb(hex);
-                        let selected = settings.accent_color.eq_ignore_ascii_case(hex);
-                        let (rect, resp) =
-                            ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::click());
-                        ui.painter()
-                            .rect_filled(rect, 3.0, theme::accent_color(rgb));
-                        if selected {
-                            ui.painter().rect_stroke(
-                                rect.expand(2.0),
-                                4.0,
-                                Stroke::new(1.5, theme::text_strong()),
-                                egui::StrokeKind::Outside,
+                        ui.horizontal(|ui| {
+                            ui.label(s.language);
+                            changed |= ui
+                                .selectable_value(&mut settings.language, Language::Thai, "ไทย")
+                                .changed();
+                            changed |= ui
+                                .selectable_value(
+                                    &mut settings.language,
+                                    Language::English,
+                                    "English",
+                                )
+                                .changed();
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(s.theme_label);
+                            changed |= ui
+                                .selectable_value(
+                                    &mut settings.theme,
+                                    ThemeMode::Light,
+                                    s.theme_light,
+                                )
+                                .changed();
+                            changed |= ui
+                                .selectable_value(
+                                    &mut settings.theme,
+                                    ThemeMode::Dark,
+                                    s.theme_dark,
+                                )
+                                .changed();
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(s.accent);
+                            for (name, hex) in ACCENT_PRESETS {
+                                let rgb = super::accent_rgb(hex);
+                                let selected = settings.accent_color.eq_ignore_ascii_case(hex);
+                                let (rect, resp) =
+                                    ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::click());
+                                ui.painter()
+                                    .rect_filled(rect, 3.0, theme::accent_color(rgb));
+                                if selected {
+                                    ui.painter().rect_stroke(
+                                        rect.expand(2.0),
+                                        4.0,
+                                        Stroke::new(1.5, theme::text_strong()),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                }
+                                if resp.on_hover_text(name).clicked() {
+                                    settings.accent_color = hex.to_string();
+                                    changed = true;
+                                }
+                            }
+                            let mut rgb = super::accent_rgb(&settings.accent_color);
+                            if ui.color_edit_button_srgb(&mut rgb).changed() {
+                                settings.accent_color = format_hex_color(rgb);
+                                changed = true;
+                            }
+                        });
+                        ui.separator();
+
+                        ui.label(RichText::new(s.editor_filter).size(12.0));
+                        changed |= ui
+                            .add(
+                                TextEdit::singleline(
+                                    &mut self.core.config.settings.editor_app_filter,
+                                )
+                                .desired_width(200.0),
+                            )
+                            .changed();
+                        ui.separator();
+                        changed |= self.update_section(ui, s);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            if ui.button(s.copy_report).clicked() {
+                                copy_report = true;
+                            }
+                        });
+                        ui.label(
+                            RichText::new(s.copy_report_hint)
+                                .size(11.0)
+                                .color(theme::text_weak()),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(s.config_file)
+                                .size(12.0)
+                                .color(theme::text_weak()),
+                        );
+                        let path = self.core.store().path().to_path_buf();
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(path.display().to_string())
+                                    .monospace()
+                                    .size(11.0),
                             );
-                        }
-                        if resp.on_hover_text(name).clicked() {
-                            settings.accent_color = hex.to_string();
-                            changed = true;
-                        }
-                    }
-                    let mut rgb = super::accent_rgb(&settings.accent_color);
-                    if ui.color_edit_button_srgb(&mut rgb).changed() {
-                        settings.accent_color = format_hex_color(rgb);
-                        changed = true;
-                    }
-                });
-                ui.separator();
-
-                changed |= self.update_section(ui, s);
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(s.copy_report).clicked() {
-                        copy_report = true;
-                    }
-                });
-                ui.label(
-                    RichText::new(s.copy_report_hint)
-                        .size(11.0)
-                        .color(theme::text_weak()),
-                );
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(s.config_file)
-                        .size(12.0)
-                        .color(theme::text_weak()),
-                );
-                let path = self.core.store().path().to_path_buf();
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(path.display().to_string())
-                            .monospace()
-                            .size(11.0),
-                    );
-                    if ui.small_button(s.open_folder).clicked()
-                        && let Some(dir) = path.parent()
-                    {
-                        open_folder(dir);
-                    }
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button(s.quit).clicked() {
-                        self.quitting = true;
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                });
+                            if ui.small_button(s.open_folder).clicked()
+                                && let Some(dir) = path.parent()
+                            {
+                                open_folder(dir);
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            if ui.button(s.quit).clicked() {
+                                self.quitting = true;
+                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                        });
+                    });
             });
         if !open {
             self.show_settings = false;
@@ -1396,7 +1477,10 @@ fn preview_card(ui: &mut egui::Ui, s: &Strings, p: &Profile, accent: Color32, el
                                         ui.label(
                                             RichText::new(format!(
                                                 "{} {}",
-                                                fmt_elapsed(elapsed_ms),
+                                                fmt_elapsed(
+                                                    elapsed_ms
+                                                        + p.elapsed_offset_secs as i64 * 1000
+                                                ),
                                                 s.elapsed
                                             ))
                                             .size(11.5)

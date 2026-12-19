@@ -106,17 +106,20 @@ struct DevPreset {
     processes: &'static str,
     /// Fills details/state/cover from the song playing now.
     music: bool,
+    /// Fills file/workspace from the focused editor window.
+    editor: bool,
 }
 
 const DEV_PACK: [DevPreset; 12] = [
     DevPreset {
         name: "VS Code",
-        details: "เขียนโค้ดใน VS Code",
-        state: "โฟกัสอยู่",
-        image: "vscode",
-        tooltip: "VS Code",
+        details: "In {workspace}",
+        state: "Working on {file}",
+        image: "{lang}",
+        tooltip: "{file}",
         processes: "Code.exe|Code - Insiders.exe|Cursor.exe",
         music: false,
+        editor: true,
     },
     DevPreset {
         name: "JetBrains IDE",
@@ -126,6 +129,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "JetBrains",
         processes: "idea64.exe|pycharm64.exe|webstorm64.exe|rustrover64.exe|clion64.exe|rider64.exe|goland64.exe|phpstorm64.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "Visual Studio",
@@ -135,6 +139,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Visual Studio",
         processes: "devenv.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "Terminal",
@@ -144,6 +149,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Terminal",
         processes: "WindowsTerminal.exe|wezterm-gui.exe|alacritty.exe|pwsh.exe|powershell.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "Git",
@@ -153,6 +159,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Git",
         processes: "GitHubDesktop.exe|gitkraken.exe|SourceTree.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "Docker",
@@ -162,6 +169,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Docker",
         processes: "Docker Desktop.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "ฐานข้อมูล",
@@ -171,6 +179,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Database",
         processes: "dbeaver.exe|datagrip64.exe|ssms.exe|pgAdmin4.exe|TablePlus.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "ทดสอบ API",
@@ -180,6 +189,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "API",
         processes: "Postman.exe|Insomnia.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "พัฒนาเกม",
@@ -189,6 +199,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Game dev",
         processes: "Unity.exe|Unity Hub.exe|UnrealEditor.exe|Godot*.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "เอกสาร / โน้ต",
@@ -198,6 +209,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "Docs",
         processes: "Obsidian.exe|Notion.exe|notepad++.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "คุยกับ AI",
@@ -207,6 +219,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "AI",
         processes: "Claude.exe|ChatGPT.exe",
         music: false,
+        editor: false,
     },
     DevPreset {
         name: "ฟังเพลง (Spotify)",
@@ -216,6 +229,7 @@ const DEV_PACK: [DevPreset; 12] = [
         tooltip: "{album}",
         processes: "Spotify.exe",
         music: true,
+        editor: false,
     },
 ];
 
@@ -242,6 +256,17 @@ impl Config {
                             ActivityType::Playing
                         },
                         use_now_playing: preset.music,
+                        use_editor: preset.editor,
+                        small_image_key: if preset.editor {
+                            "vscode".to_string()
+                        } else {
+                            String::new()
+                        },
+                        small_image_text: if preset.editor {
+                            "Visual Studio Code".to_string()
+                        } else {
+                            String::new()
+                        },
                         details: preset.details.to_string(),
                         state: preset.state.to_string(),
                         large_image_key: preset.image.to_string(),

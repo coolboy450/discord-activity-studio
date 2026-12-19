@@ -88,6 +88,8 @@ pub struct AppCore {
     pub clients: Vec<ClientInfo>,
     /// Song playing now and its optional online extras (see [`crate::media`]).
     pub media: MediaState,
+    /// Focused editor window (VS Code) as last read.
+    pub editor: Option<crate::editor::EditorInfo>,
 }
 
 /// Now-playing state kept by the core.
@@ -154,6 +156,7 @@ impl AppCore {
             running: Vec::new(),
             clients: Vec::new(),
             media: MediaState::default(),
+            editor: None,
         }
     }
 
@@ -291,6 +294,7 @@ impl AppCore {
             now: self.media.now.clone(),
             cover_url: self.media.cover_url.clone(),
             lyric,
+            editor: self.editor.clone(),
         }
     }
 
@@ -299,7 +303,15 @@ impl AppCore {
         self.live
             .as_ref()
             .and_then(|l| self.config.profile(&l.profile_id))
-            .is_some_and(|p| p.use_now_playing)
+            .is_some_and(|p| p.use_now_playing || p.use_editor)
+    }
+
+    /// The focused editor window changed (file or folder).
+    pub fn handle_editor(&mut self, info: crate::editor::EditorInfo) {
+        if self.editor.as_ref() != Some(&info) {
+            self.editor = Some(info);
+            self.refresh_media(true);
+        }
     }
 
     /// A new song snapshot arrived from the media reader.

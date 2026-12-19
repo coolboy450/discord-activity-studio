@@ -108,6 +108,7 @@ mod now_playing {
             now: Some(song()),
             cover_url: None,
             lyric: None,
+            editor: None,
         };
         let a = build_activity_media(&p, 0, Some(&view), 1_000_000);
         assert_eq!(a.details.as_deref(), Some("Keep Going"));
@@ -124,6 +125,7 @@ mod now_playing {
             now: Some(song()),
             cover_url: None,
             lyric: None,
+            editor: None,
         };
         let a = build_activity_media(&p, 0, Some(&view), 1_000_000);
         assert_eq!(a.details.as_deref(), Some("{title}"));
@@ -144,10 +146,66 @@ mod now_playing {
             now: Some(song()),
             cover_url: None,
             lyric: None,
+            editor: None,
         };
         assert_eq!(
             substitute("{artist} - {title}", &view, 128),
             "CAIO KLIN - Keep Going"
         );
+    }
+}
+
+mod editor_and_offset {
+    use discord_activity_studio::discord::{build_activity, build_activity_media};
+    use discord_activity_studio::editor::{EditorInfo, parse_title, substitute};
+    use discord_activity_studio::media::MediaView;
+    use discord_activity_studio::model::Profile;
+
+    #[test]
+    fn parses_vscode_titles() {
+        let i =
+            parse_title("module-importer.cjs - noob-dev-portfolio - Visual Studio Code").unwrap();
+        assert_eq!(i.file, "module-importer.cjs");
+        assert_eq!(i.workspace, "noob-dev-portfolio");
+        assert_eq!(i.lang_key(), "js");
+        let i = parse_title("● app.rs - proj - Visual Studio Code").unwrap();
+        assert_eq!((i.file.as_str(), i.lang_key()), ("app.rs", "rust"));
+        let i = parse_title("proj - Visual Studio Code").unwrap();
+        assert_eq!((i.file.as_str(), i.workspace.as_str()), ("", "proj"));
+        assert_eq!(i.lang_key(), "code");
+        assert!(parse_title("Untitled - Notepad").is_none());
+        assert!(parse_title("Visual Studio Code").is_none());
+    }
+
+    #[test]
+    fn editor_placeholders_fill_the_card() {
+        let mut p = Profile::new("c");
+        p.use_editor = true;
+        p.details = "In {workspace}".into();
+        p.state = "Working on {file}".into();
+        p.large_image_key = "{lang}".into();
+        let view = MediaView {
+            now: None,
+            cover_url: None,
+            lyric: None,
+            editor: Some(EditorInfo {
+                file: "a.ts".into(),
+                workspace: "web".into(),
+            }),
+        };
+        let a = build_activity_media(&p, 0, Some(&view), 0);
+        assert_eq!(a.details.as_deref(), Some("In web"));
+        assert_eq!(a.state.as_deref(), Some("Working on a.ts"));
+        assert_eq!(a.assets.unwrap().large_image.as_deref(), Some("ts"));
+        assert_eq!(substitute("{file}", None), "");
+    }
+
+    #[test]
+    fn elapsed_offset_moves_the_start_back() {
+        let mut p = Profile::new("t");
+        p.show_elapsed = true;
+        p.elapsed_offset_secs = 100;
+        let a = build_activity(&p, 1_000_000);
+        assert_eq!(a.timestamps.unwrap().start, 900_000);
     }
 }

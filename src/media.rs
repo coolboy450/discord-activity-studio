@@ -60,6 +60,8 @@ pub struct MediaView {
     pub cover_url: Option<String>,
     /// Current lyric line, when lyrics are available.
     pub lyric: Option<String>,
+    /// Focused editor window (VS Code), when read.
+    pub editor: Option<crate::editor::EditorInfo>,
 }
 
 pub const PLACEHOLDERS: [&str; 5] = ["{title}", "{artist}", "{album}", "{cover}", "{lyric}"];
