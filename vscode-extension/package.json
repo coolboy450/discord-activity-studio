@@ -1,0 +1,31 @@
+{
+  "name": "discord-activity-studio-bridge",
+  "displayName": "Discord Activity Studio Bridge",
+  "description": "Writes the active file, cursor position and problem counts to a local file so Discord Activity Studio can show them. No network.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "discordActivityStudio.showStateFile",
+        "title": "Discord Activity Studio: Show state file"
+      }
+    ],
+    "configuration": {
+      "title": "Discord Activity Studio Bridge",
+      "properties": {
+        "discordActivityStudio.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Write editor state (file, line, column, problem counts) to a local file for Discord Activity Studio."
+        }
+      }
+    }
+  }
+}

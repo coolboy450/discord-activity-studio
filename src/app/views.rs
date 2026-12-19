@@ -1024,6 +1024,10 @@ impl StudioApp {
             let sample = crate::editor::EditorInfo {
                 file: "module-importer.cjs".into(),
                 workspace: "noob-dev-portfolio".into(),
+                line: Some(1),
+                col: Some(1),
+                errors: Some(0),
+                warnings: Some(0),
             };
             let info = self.core.editor.as_ref().unwrap_or(&sample);
             let fill = |t: &str| crate::editor::substitute(t, Some(info));

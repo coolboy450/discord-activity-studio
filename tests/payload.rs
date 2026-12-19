@@ -191,6 +191,7 @@ mod editor_and_offset {
             editor: Some(EditorInfo {
                 file: "a.ts".into(),
                 workspace: "web".into(),
+                ..EditorInfo::default()
             }),
         };
         let a = build_activity_media(&p, 0, Some(&view), 0);
@@ -198,6 +199,27 @@ mod editor_and_offset {
         assert_eq!(a.state.as_deref(), Some("Working on a.ts"));
         assert_eq!(a.assets.unwrap().large_image.as_deref(), Some("ts"));
         assert_eq!(substitute("{file}", None), "");
+    }
+
+    #[test]
+    fn extension_state_gives_cursor_and_problems() {
+        use discord_activity_studio::editor::parse_state;
+        let json = r#"{"v":1,"updated":1000000,"file":"a.cjs","workspace":"web","line":12,"col":3,"errors":2,"warnings":1}"#;
+        let i = parse_state(json, 1_005_000).unwrap();
+        assert_eq!((i.line, i.col, i.problems()), (Some(12), Some(3), Some(3)));
+        assert_eq!(
+            substitute(
+                "{file}:{line}:{col} {problems} problems ({errors}e)",
+                Some(&i)
+            ),
+            "a.cjs:12:3 3 problems (2e)"
+        );
+        // stale or malformed state is ignored
+        assert!(parse_state(json, 1_100_000).is_none());
+        assert!(parse_state("not json", 0).is_none());
+        // title-only info leaves the numbers empty
+        let t = parse_title("a.ts - web - Visual Studio Code").unwrap();
+        assert_eq!(substitute("{line}{problems}", Some(&t)), "");
     }
 
     #[test]

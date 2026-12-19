@@ -1,7 +1,10 @@
-//! "What am I editing" for the Discord card, read **locally** from the title of
-//! the focused editor window (VS Code shows `file - folder - Visual Studio Code`).
-//! No extension and no network are involved; the text only reaches Discord if a
-//! profile contains `{file}`, `{workspace}` or `{lang}`.
+//! "What am I editing" for the Discord card, read **locally**:
+//! 1. from the optional VS Code extension's state file (adds `{line}` `{col}`
+//!    `{problems}` `{errors}` `{warnings}`), else
+//! 2. from the title of the focused editor window (`file - folder - Visual Studio Code`).
+//!
+//! No network is involved; the text only reaches Discord if a profile contains
+//! one of the placeholders.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -15,15 +18,41 @@ pub struct EditorInfo {
     pub file: String,
     /// Folder / workspace name, e.g. `noob-dev-portfolio`.
     pub workspace: String,
+    /// Cursor line / column (1-based) and problem counts. Only known when the
+    /// optional VS Code extension is installed; `None` otherwise.
+    pub line: Option<u32>,
+    pub col: Option<u32>,
+    pub errors: Option<u32>,
+    pub warnings: Option<u32>,
 }
 
-pub const PLACEHOLDERS: [&str; 3] = ["{file}", "{workspace}", "{lang}"];
+pub const PLACEHOLDERS: [&str; 8] = [
+    "{file}",
+    "{workspace}",
+    "{lang}",
+    "{line}",
+    "{col}",
+    "{problems}",
+    "{errors}",
+    "{warnings}",
+];
+
+/// The extension's state older than this is ignored.
+const STATE_MAX_AGE_MS: i64 = 20_000;
 
 pub fn has_placeholder(text: &str) -> bool {
     PLACEHOLDERS.iter().any(|p| text.contains(p))
 }
 
 impl EditorInfo {
+    /// Errors + warnings, like the VS Code status bar; `None` without the extension.
+    pub fn problems(&self) -> Option<u32> {
+        match (self.errors, self.warnings) {
+            (None, None) => None,
+            (e, w) => Some(e.unwrap_or(0) + w.unwrap_or(0)),
+        }
+    }
+
     pub fn extension(&self) -> Option<&str> {
         let (stem, ext) = self.file.rsplit_once('.')?;
         (!stem.is_empty() && !ext.is_empty()).then_some(ext)
@@ -68,10 +97,56 @@ pub fn substitute(template: &str, info: Option<&EditorInfo>) -> String {
         Some(i) => (i.file.as_str(), i.workspace.as_str(), i.lang_key()),
         None => ("", "", "code"),
     };
+    let num = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
     template
         .replace("{file}", file)
         .replace("{workspace}", workspace)
         .replace("{lang}", lang)
+        .replace("{line}", &num(info.and_then(|i| i.line)))
+        .replace("{col}", &num(info.and_then(|i| i.col)))
+        .replace("{problems}", &num(info.and_then(EditorInfo::problems)))
+        .replace("{errors}", &num(info.and_then(|i| i.errors)))
+        .replace("{warnings}", &num(info.and_then(|i| i.warnings)))
+}
+
+/// Parse the state file written by the VS Code extension. `None` when it is
+/// malformed or older than 20 s (VS Code closed / not focused for a while).
+pub fn parse_state(json: &str, now_ms: i64) -> Option<EditorInfo> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let updated = v.get("updated")?.as_i64()?;
+    if (now_ms - updated).abs() > STATE_MAX_AGE_MS {
+        return None;
+    }
+    let text = |k: &str| {
+        v.get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .chars()
+            .take(128)
+            .collect::<String>()
+    };
+    let num = |k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_u64)
+            .map(|n| n.min(u64::from(u32::MAX)) as u32)
+    };
+    Some(EditorInfo {
+        file: text("file"),
+        workspace: text("workspace"),
+        line: num("line"),
+        col: num("col"),
+        errors: num("errors"),
+        warnings: num("warnings"),
+    })
+}
+
+fn read_state() -> Option<EditorInfo> {
+    let text = std::fs::read_to_string(crate::paths::editor_state_file()).ok()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis() as i64;
+    parse_state(&text, now)
 }
 
 /// Parse a VS Code style title: `● file - folder - Visual Studio Code`,
@@ -97,12 +172,13 @@ pub fn parse_title(title: &str) -> Option<EditorInfo> {
     let body = &parts[..parts.len() - 1];
     Some(match body {
         [workspace] => EditorInfo {
-            file: String::new(),
             workspace: clean(workspace),
+            ..EditorInfo::default()
         },
         [file, .., workspace] => EditorInfo {
             file: clean(file),
             workspace: clean(workspace),
+            ..EditorInfo::default()
         },
         [] => return None,
     })
@@ -185,7 +261,9 @@ pub fn spawn(
                 continue;
             }
             let f = filter.lock().map(|f| f.clone()).unwrap_or_default();
-            let Some(info) = foreground_title(&f).and_then(|t| parse_title(&t)) else {
+            let Some(info) =
+                read_state().or_else(|| foreground_title(&f).and_then(|t| parse_title(&t)))
+            else {
                 continue;
             };
             if last.as_ref() != Some(&info) {
